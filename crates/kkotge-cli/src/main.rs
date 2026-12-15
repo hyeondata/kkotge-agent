@@ -56,11 +56,27 @@ enum Command {
     },
     /// 설치와 인증 상태를 점검한다.
     Doctor,
+    /// 구독 계정으로 로그인한다 (현재 `codex`: ChatGPT 계정).
+    Login {
+        /// 로그인할 서비스.
+        service: LoginService,
+        /// 경고 확인을 건너뛴다 (비대화형 실행용).
+        #[arg(long)]
+        yes: bool,
+    },
+    /// 저장된 구독 로그인 토큰을 지운다.
+    Logout { service: LoginService },
     /// 문서 크롤 검색: 문서 사이트를 크롤링해 로컬 색인으로 검색한다.
     Docs {
         #[command(subcommand)]
         action: DocsCmd,
     },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum LoginService {
+    /// ChatGPT 계정 (Plus/Pro 등). Codex 백엔드를 쓴다.
+    Codex,
 }
 
 #[derive(Subcommand)]
@@ -156,6 +172,12 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
     match cli.command {
         Some(Command::Config { action }) => return commands::config(&home, action).map(|_| Default::default()),
         Some(Command::Doctor) => return commands::doctor(&home).await,
+        Some(Command::Login { service: LoginService::Codex, yes }) => {
+            return commands::login_codex(&home, yes).await.map(|_| Default::default());
+        }
+        Some(Command::Logout { service: LoginService::Codex }) => {
+            return commands::logout_codex(&home).map(|_| Default::default());
+        }
         Some(Command::Docs { action }) => return commands::docs(&home, action).await.map(|_| Default::default()),
         _ => {}
     }
@@ -170,7 +192,14 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
         cfg.approvals.mode = ApprovalMode::Auto;
     }
     let provider = cli.provider.unwrap_or_else(|| cfg.model.provider.clone());
-    let model = cli.model.unwrap_or_else(|| cfg.model.name.clone());
+    let model = match cli.model {
+        Some(m) => m,
+        // 설정의 기본 모델이 다른 프로바이더용이면 Codex 에 보낼 수 없다.
+        None if provider == "codex" && cfg.model.provider != "codex" => {
+            anyhow::bail!("codex 프로바이더는 모델을 지정해야 합니다: kkotge -p codex -m <모델> (예: gpt-6-sol)")
+        }
+        None => cfg.model.name.clone(),
+    };
     let secrets = Secrets::load(&home.env_path()).context(".env 를 읽을 수 없습니다")?;
     let runtime =
         Runtime { cfg, home, secrets, store: Some(store), approver: Arc::new(approver::TerminalApprover::new()) };

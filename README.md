@@ -8,7 +8,7 @@
 ## 특징
 
 - **스트리밍 대화 + 도구 실행 루프**: 읽기 전용 도구는 병렬로, 쓰기 도구는 순서대로 실행
-- **여러 프로바이더**: Anthropic Messages API (기본 `claude-opus-5-5`), OpenAI 호환 Chat Completions (OpenAI, OpenRouter, Ollama, 사용자 정의)
+- **여러 프로바이더**: Anthropic Messages API (기본 `claude-opus-5-5`), OpenAI 호환 Chat Completions (OpenAI, OpenRouter, Ollama, 사용자 정의), ChatGPT 구독 로그인(Codex 백엔드, 실험적)
 - **세션 저장과 검색**: SQLite(WAL) + FTS5 전문 검색, `--resume` 으로 이어가기
 - **긴 대화 자동 압축**: 컨텍스트 창의 일정 비율을 넘으면 앞부분을 요약
 - **프롬프트 캐시 친화적**: 대화 중 시스템 프롬프트를 바꾸지 않음
@@ -51,6 +51,23 @@ kkotge
 2. `ANTHROPIC_AUTH_TOKEN` (Bearer 토큰)
 3. 설정 파일의 `api_key_cmd` (예: `ant auth print-credentials --access-token`): 토큰을 명령으로 받아 5분간 캐시
 
+### ChatGPT 구독으로 쓰기 (실험적)
+
+API 키 대신 ChatGPT 계정(Plus/Pro 등)으로 로그인해 Codex 백엔드를 쓸 수 있습니다.
+
+```bash
+kkotge login codex
+```
+
+```bash
+kkotge -p codex -m gpt-6-sol
+```
+
+- 브라우저에서 `https://auth.openai.com/codex/device` 를 열고 화면의 코드를 입력하는 방식(device code)이라 원격 서버에서도 됩니다.
+- **OpenAI 가 외부 도구의 ChatGPT 로그인 사용을 공식 허용한다는 문서는 없습니다.** 계정 제한 등의 위험은 사용자 책임이고, 로그인할 때 동의를 받습니다. 안정적으로 쓰려면 `OPENAI_API_KEY` 를 권장합니다.
+- kkotge 는 요청에 자기 이름(`originator: kkotge-agent`)을 밝히며 Codex CLI 로 위장하지 않습니다. 토큰은 `~/.kkotge/auth/codex.json`(권한 0600)에 두고 Codex CLI 로그인과 따로 관리합니다. `kkotge logout codex` 로 지웁니다.
+- **Claude 구독(Pro/Max) 로그인은 지원하지 않습니다.** Anthropic 의 구독 토큰은 외부 앱에서 쓰려면 Claude Code 로 위장해야 해서 넣지 않았습니다 (ADR 0015). Claude 는 API 키(`ANTHROPIC_API_KEY`)나 `ant auth login` 후 `api_key_cmd` 로 쓰세요.
+
 ## 사용법
 
 | 명령 | 설명 |
@@ -63,6 +80,7 @@ kkotge
 | `kkotge sessions list\|show\|search\|delete` | 세션 관리 |
 | `kkotge config path\|show\|init` | 설정 |
 | `kkotge doctor` | 설치·인증 점검 |
+| `kkotge login codex` / `kkotge logout codex` | ChatGPT 구독 로그인 (실험적) |
 | `kkotge docs add\|list\|update\|remove\|search` | 문서 크롤 검색 (아래 참고) |
 
 REPL 안에서: `/help` `/new` `/model [프로바이더:]모델` `/tools` `/history` `/resume` `/compress` `/usage` `/yolo` `/quit`.

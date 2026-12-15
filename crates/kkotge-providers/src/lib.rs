@@ -5,11 +5,14 @@
 //!
 //! - [`anthropic`]: Anthropic Messages API
 //! - [`openai`]: OpenAI 호환 Chat Completions
+//! - [`codex`]: ChatGPT 구독(Codex 백엔드) Responses API, 로그인은 [`codex_auth`]
 //! - [`sse`]: Server-Sent Events 파서
 //! - [`auth`]: API 키 / 토큰 해석
 
 pub mod anthropic;
 pub mod auth;
+pub mod codex;
+pub mod codex_auth;
 pub mod http;
 pub mod openai;
 pub mod sse;
@@ -120,5 +123,11 @@ pub fn build_provider(
     Ok(match cfg.api {
         ApiKind::AnthropicMessages => Arc::new(anthropic::AnthropicProvider::new(cfg, auth, http)),
         ApiKind::ChatCompletions => Arc::new(openai::ChatCompletionsProvider::new(cfg, auth, http)),
+        ApiKind::CodexResponses => {
+            let path = cfg.oauth_file.clone().ok_or_else(|| {
+                ProviderError::Auth("codex 프로바이더에 토큰 파일 경로가 없습니다 (oauth_file)".into())
+            })?;
+            Arc::new(codex::CodexProvider::new(cfg, Arc::new(codex_auth::CodexAuth::new(path)), http))
+        }
     })
 }

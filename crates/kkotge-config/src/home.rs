@@ -63,6 +63,13 @@ impl Home {
     pub fn spillover_dir(&self) -> PathBuf {
         self.root.join("spillover")
     }
+    /// 구독 로그인 토큰 (`codex.json` 등, 권한 0600).
+    pub fn auth_dir(&self) -> PathBuf {
+        self.root.join("auth")
+    }
+    pub fn codex_auth_path(&self) -> PathBuf {
+        self.auth_dir().join("codex.json")
+    }
     /// 문서 크롤 검색: sources.json 과 tantivy 색인.
     pub fn docs_dir(&self) -> PathBuf {
         self.root.join("docs")

@@ -103,6 +103,15 @@ run_turn(input)
 공통: SSE 파서, 스트림 무응답 타임아웃(기본 300초), 재시도 가능 오류 분류(408/409/429/5xx/529, 네트워크, 스트림).
 인증 우선순위: 키 환경변수 → `ANTHROPIC_AUTH_TOKEN`(Anthropic) → `api_key_cmd`(5분 캐시). `.env` 값은 프로세스 환경에 넣지 않는다.
 
+### 6.1 ChatGPT 구독 (`codex`, `ApiKind::CodexResponses`, 실험적)
+
+- 로그인 (`codex_auth`): `auth.openai.com` device code 흐름 (`/api/accounts/deviceauth/usercode` → 사용자가 `/codex/device` 에서 코드 입력 → `/api/accounts/deviceauth/token` 폴링 → `/oauth/token` 에서 PKCE 교환). 클라이언트 ID 는 Codex CLI 의 공개 ID.
+- 토큰: `~/.kkotge/auth/codex.json`(0600, 원자적 쓰기). JWT `exp` 5분 전에 갱신, 401 이면 한 번 강제 갱신 후 재요청. refresh token 은 1회용이라 갱신 전에 파일을 다시 읽어 다른 프로세스가 이미 바꿨으면 그것을 쓴다. Codex CLI 의 `~/.codex/auth.json` 은 건드리지 않는다.
+- 요청 (`codex`): `POST https://chatgpt.com/backend-api/codex/responses`, `store: false`, `stream: true`, `instructions`(시스템 프롬프트), `reasoning: {effort, summary: auto}`, `include: [reasoning.encrypted_content]`, 함수 도구. `max_output_tokens` 는 보내지 않는다.
+- 헤더: `Authorization: Bearer`, `originator: kkotge-agent`, `User-Agent: kkotge-agent/<버전>`, JWT 에서 꺼낸 `ChatGPT-Account-ID`·`x-openai-internal-codex-residency`.
+- 이력: `store: false` 라 모델 출력 항목(암호화 추론 포함)을 `ProviderRaw{api: codex_responses}` 로 보관했다가 다음 요청 `input` 에 `id`·`status` 를 빼고 다시 넣는다. 다른 API 의 이력은 메시지/`function_call`/`function_call_output` 항목으로 다시 만든다.
+- SSE: `output_text.delta`(본문), `reasoning_summary_text.delta`(추론 요약), `output_item.done`(완성 항목, `output_index` 순 정렬), `response.completed|incomplete|failed`(상태·사용량), `error`. `usage_limit`·`rate_limit` 코드는 429 로 분류.
+
 ## 7. 도구와 승인 (`kkotge-tools`)
 
 | 도구 | 툴셋 | 읽기 전용 | 비고 |
@@ -164,6 +173,7 @@ SOUL.md          정체성 프롬프트 덮어쓰기 (선택)
 memories/        MEMORY.md, USER.md
 state.db         세션 저장소
 spillover/       잘린 도구 결과 원문
+auth/            구독 로그인 토큰 (codex.json, 0600)
 docs/            문서 크롤 검색: sources.json, index/ (tantivy)
 history          REPL 입력 기록
 ```

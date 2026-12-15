@@ -31,7 +31,7 @@ futures = "0.3.34"
 html2text = "0.17.4"
 ignore = "0.4.35"
 regex = "1.13.2"
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "rustls", "http2", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "stream", "rustls", "http2", "system-proxy"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustyline = "19.0.0"
 scraper = "0.29.0"

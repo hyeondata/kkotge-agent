@@ -16,6 +16,7 @@ pub struct HttpClient {
 }
 
 /// 이벤트 처리기가 스트림을 끝내라고 알릴 때 쓴다.
+#[derive(Debug)]
 pub enum Flow {
     Continue,
     Done,

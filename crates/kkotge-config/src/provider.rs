@@ -10,6 +10,8 @@ pub enum ApiKind {
     AnthropicMessages,
     /// OpenAI 호환 Chat Completions (`POST /chat/completions`). OpenAI, OpenRouter, Ollama, vLLM 등.
     ChatCompletions,
+    /// ChatGPT 구독(Codex 백엔드) Responses API (`POST /responses`). 인증은 `kkotge login codex`.
+    CodexResponses,
 }
 
 impl ApiKind {
@@ -17,6 +19,7 @@ impl ApiKind {
         match self {
             ApiKind::AnthropicMessages => "anthropic_messages",
             ApiKind::ChatCompletions => "chat_completions",
+            ApiKind::CodexResponses => "codex_responses",
         }
     }
 }
@@ -56,6 +59,8 @@ pub struct ProviderConfig {
     pub server_fallbacks: Option<String>,
     /// 프롬프트 캐시 TTL (`5m` 또는 `1h`).
     pub cache_ttl: Option<String>,
+    /// OAuth 토큰 파일 (Codex). 설정 파일이 아니라 런타임이 홈 디렉터리 기준으로 채운다.
+    pub oauth_file: Option<std::path::PathBuf>,
 }
 
 /// `config.toml` 의 `[providers.<name>]`. 모든 필드가 선택이며 프리셋 위에 덮어쓴다.
@@ -133,6 +138,7 @@ impl ProviderPatch {
         let base = match api {
             ApiKind::AnthropicMessages => anthropic_preset(),
             ApiKind::ChatCompletions => chat_preset(name, &base_url, None),
+            ApiKind::CodexResponses => codex_preset(),
         };
         let mut cfg = self.apply(base);
         cfg.name = name.to_string();
@@ -156,6 +162,28 @@ fn anthropic_preset() -> ProviderConfig {
         thinking_display: Some("summarized".into()),
         server_fallbacks: Some("default".into()),
         cache_ttl: None,
+        oauth_file: None,
+    }
+}
+
+/// ChatGPT 구독 (Codex 백엔드). API 키 대신 `kkotge login codex` 로 받은 토큰을 쓴다.
+fn codex_preset() -> ProviderConfig {
+    ProviderConfig {
+        name: "codex".into(),
+        api: ApiKind::CodexResponses,
+        base_url: "https://chatgpt.com/backend-api/codex".into(),
+        api_key_env: None,
+        api_key_cmd: None,
+        headers: BTreeMap::new(),
+        default_max_tokens: None,
+        context_window: None,
+        max_tokens_field: "max_output_tokens".into(),
+        effort: Some("medium".into()),
+        thinking: ThinkingMode::Adaptive,
+        thinking_display: None,
+        server_fallbacks: None,
+        cache_ttl: None,
+        oauth_file: None,
     }
 }
 
@@ -175,6 +203,7 @@ fn chat_preset(name: &str, base_url: &str, key_env: Option<&str>) -> ProviderCon
         thinking_display: None,
         server_fallbacks: None,
         cache_ttl: None,
+        oauth_file: None,
     }
 }
 
@@ -187,6 +216,7 @@ pub fn builtin_providers() -> BTreeMap<String, ProviderConfig> {
         openai,
         chat_preset("openrouter", "https://openrouter.ai/api/v1", Some("OPENROUTER_API_KEY")),
         chat_preset("ollama", "http://localhost:11434/v1", None),
+        codex_preset(),
     ]
     .into_iter()
     .map(|p| (p.name.clone(), p))

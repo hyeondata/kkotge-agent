@@ -117,3 +117,14 @@
   - 한국어: 형태소 분석기(lindera 등, 사전 수십 MB) 대신 한글·CJK 구간에만 2–3-gram 필드를 추가한다. 실행 파일 크기를 지키면서 조사가 붙은 단어도 찾는다.
   - 도구 `doc_search`(읽기 전용), `doc_index`(목록·추가·갱신·삭제), CLI `kkotge docs`. 툴셋 `docs` 는 기본 켜짐.
 - **결과:** 오프라인·빠른 범위 검색. n-gram 은 정확도가 형태소 분석보다 낮고 색인이 커진다. JS 로만 그리는 문서 사이트는 크롤링되지 않는다(브라우저 없음). 크롤링은 사용자가 고른 사이트에만 한다.
+
+## 0015. 구독 로그인: ChatGPT(Codex)는 실험적으로 지원, Claude 구독은 지원하지 않음
+
+- **맥락:** 프로젝트 소유자는 hermes-agent 처럼 API 키 없이 ChatGPT·Claude 구독으로 쓰기를 원했다. hermes 소스(2026-12-15)를 확인한 결과:
+  - **Codex:** Codex CLI 와 같은 device code OAuth 로 토큰을 받아 `chatgpt.com/backend-api/codex` 에 Responses 요청을 보내고, 공식 엔드포인트에는 `originator: hermes-agent` 로 **자기 이름을 밝힌다**.
+  - **Claude:** `sk-ant-oat` 토큰이나 Claude Code 의 저장된 로그인(`~/.claude/.credentials.json`, Keychain)을 쓰고, 시스템 프롬프트 첫 줄을 "You are Claude Code…" 로, User-Agent 를 설치된 Claude Code 버전으로 맞추며, Anthropic 의 외부 앱 판별을 피하려고 도구 이름(`session_search`, `memory`)을 바꿔 보낸다.
+  - OpenAI 정책: 외부 도구의 ChatGPT 로그인 사용을 허용한다는 공식 문서는 없다. Codex 저장소 토론(openai/codex#8338)에서 OpenAI 엔지니어는 "약관이 관대하고 OpenCode 같은 OSS 도 비슷하게 한다"는 개인 의견만 밝혔고, app-server README 는 기업용 통합은 연락하라고 한다. "순수 OSS·파트너만 지원"이라는 2차 보도가 있으나 원문은 확인하지 못했다.
+- **결정:**
+  - **Codex: 실험적 지원.** `kkotge login codex` (device code), 프로바이더 `codex`. 기본은 꺼져 있고(로그인해야 동작), 로그인 전에 위험 고지와 동의를 받는다. 요청에 `originator: kkotge-agent` 로 이름을 밝히고 Codex CLI 로 위장하지 않는다. 토큰은 kkotge 전용 파일에 따로 둔다.
+  - **Claude 구독: 지원하지 않는다.** hermes 방식은 공식 클라이언트로 위장하고 제공자의 판별 장치를 우회하는 것이라 넣지 않는다. Claude 는 API 키(`ANTHROPIC_API_KEY`, `ant auth login` 프로필, `api_key_cmd`)로 쓴다. 구독을 꼭 쓰려면 공식 클라이언트인 Claude Code 자체를 쓰는 편이 맞다.
+- **결과:** ChatGPT 구독 사용자는 키 없이 쓸 수 있으나, 비공식 백엔드라 OpenAI 가 막거나 형식을 바꾸면 깨질 수 있고 계정 위험은 사용자 몫이다. OpenAI 가 공식 방법(등록된 originator 등)을 열면 그쪽으로 옮긴다. 실제 계정으로 하는 끝까지의 검증은 이 저장소 CI 에서 할 수 없어, 모의 서버 테스트와 로그인 1단계 실호출로만 확인했다.

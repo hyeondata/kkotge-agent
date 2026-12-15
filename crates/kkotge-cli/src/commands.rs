@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor, docs.
+//! 대화 외 하위 명령: sessions, config, doctor, login/logout, docs.
 
 use std::process::ExitCode;
 
@@ -132,11 +132,19 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
             if let Some(fb) = &p.server_fallbacks {
                 check(true, "서버 측 폴백", format!("켜짐 ({fb}): 과부하 시 서버가 다른 모델로 응답할 수 있음"));
             }
-            match AuthSource::new(&p, secrets).resolve().await {
-                Ok(Credential::ApiKey(_)) => check(true, "인증", "API 키".into()),
-                Ok(Credential::Bearer(_)) => check(true, "인증", "Bearer 토큰".into()),
-                Ok(Credential::None) => check(true, "인증", "필요 없음".into()),
-                Err(e) => check(false, "인증", e.to_string()),
+            if p.api == kkotge_config::ApiKind::CodexResponses {
+                let path = home.codex_auth_path();
+                match kkotge_providers::codex_auth::CodexAuth::load(&path) {
+                    Some(t) => check(true, "인증", format!("ChatGPT 로그인: {}", t.describe())),
+                    None => check(false, "인증", "ChatGPT 로그인 없음: kkotge login codex".into()),
+                }
+            } else {
+                match AuthSource::new(&p, secrets).resolve().await {
+                    Ok(Credential::ApiKey(_)) => check(true, "인증", "API 키".into()),
+                    Ok(Credential::Bearer(_)) => check(true, "인증", "Bearer 토큰".into()),
+                    Ok(Credential::None) => check(true, "인증", "필요 없음".into()),
+                    Err(e) => check(false, "인증", e.to_string()),
+                }
             }
         }
         Err(e) => check(false, "프로바이더", e.to_string()),
@@ -253,6 +261,63 @@ pub async fn docs(home: &Home, action: DocsCmd) -> Result<()> {
     }
     if failed {
         bail!("일부 출처를 크롤링하지 못했습니다");
+    }
+    Ok(())
+}
+
+const CODEX_WARNING: &str = "\
+ChatGPT 구독 로그인 (Codex 백엔드)
+
+  - OpenAI 가 외부 도구에서 ChatGPT 로그인을 쓰는 것을 공식 허용한다는 문서는 없습니다.
+    계정 제한 등 위험은 사용자 책임입니다. 안정적으로 쓰려면 OPENAI_API_KEY 를 권장합니다.
+  - kkotge 는 요청에 자기 이름(originator: kkotge-agent)을 밝히고, Codex CLI 로 위장하지 않습니다.
+  - 사용량은 ChatGPT 요금제 한도에서 차감됩니다.
+  - 토큰은 {path} (권한 0600) 에 저장되며 Codex CLI 의 로그인과는 따로 관리됩니다.";
+
+pub async fn login_codex(home: &Home, yes: bool) -> Result<()> {
+    use kkotge_providers::codex_auth::{CodexAuth, DeviceLogin};
+    use std::io::{BufRead, IsTerminal, Write};
+    let st = Style::detect();
+    let path = home.codex_auth_path();
+    println!("{}\n", CODEX_WARNING.replace("{path}", &path.display().to_string()));
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            bail!("확인이 필요합니다. 내용에 동의하면 --yes 를 붙여 다시 실행하세요");
+        }
+        print!("계속할까요? [y/N] ");
+        std::io::stdout().flush().ok();
+        let mut line = String::new();
+        std::io::stdin().lock().read_line(&mut line)?;
+        if !matches!(line.trim(), "y" | "Y" | "yes") {
+            println!("취소했습니다");
+            return Ok(());
+        }
+    }
+    let login = DeviceLogin::default();
+    let code = login.start().await.map_err(anyhow::Error::msg)?;
+    println!("\n1. 브라우저에서 열기: {}", st.bold(&code.verification_url));
+    println!("2. 코드 입력: {}\n", st.bold(&code.user_code));
+    println!("{}", st.dim("로그인을 기다리는 중... (Ctrl+C 로 취소)"));
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let on_ctrl_c = cancel.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            on_ctrl_c.cancel();
+        }
+    });
+    let tokens = login.wait(&code, &cancel).await.map_err(anyhow::Error::msg)?;
+    CodexAuth::save(&path, &tokens).with_context(|| format!("{} 에 저장할 수 없습니다", path.display()))?;
+    println!("{} 로그인했습니다: {}", st.green("✓"), tokens.describe());
+    println!("사용: kkotge -p codex -m <모델>   (기본으로 쓰려면 config.toml 의 [model] provider = \"codex\")");
+    Ok(())
+}
+
+pub fn logout_codex(home: &Home) -> Result<()> {
+    let path = home.codex_auth_path();
+    match std::fs::remove_file(&path) {
+        Ok(()) => println!("ChatGPT 로그인 토큰을 지웠습니다 ({})", path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => println!("저장된 ChatGPT 로그인이 없습니다"),
+        Err(e) => return Err(e).with_context(|| format!("{} 를 지울 수 없습니다", path.display())),
     }
     Ok(())
 }

@@ -28,7 +28,10 @@ impl Runtime {
 
     /// 프로바이더와 모델로 에이전트를 만든다.
     pub fn agent(&self, provider_name: &str, model: &str) -> Result<Agent, AgentError> {
-        let pcfg = self.provider_config(provider_name)?;
+        let mut pcfg = self.provider_config(provider_name)?;
+        if pcfg.api == kkotge_config::ApiKind::CodexResponses && pcfg.oauth_file.is_none() {
+            pcfg.oauth_file = Some(self.home.codex_auth_path());
+        }
         let mut cfg = self.cfg.clone();
         cfg.model.name = model.to_string();
         let context_window = cfg.context_window(&pcfg);
