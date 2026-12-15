@@ -1,0 +1,13 @@
+[package]
+name = "ragent-core"
+description = "rust-agent 공용 타입: 메시지, 대화, 도구 스펙, 사용량, 이벤트"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }

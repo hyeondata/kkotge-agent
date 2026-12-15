@@ -1,0 +1,14 @@
+[package]
+name = "ragent-store"
+description = "rust-agent 세션 저장소 (SQLite, WAL, FTS5 검색)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ragent-core.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
