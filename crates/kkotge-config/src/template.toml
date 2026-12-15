@@ -64,4 +64,4 @@ search_results = 5
 fetch_timeout_secs = 30
 fetch_max_bytes = 5000000
 fetch_max_chars = 40000
-allow_private_hosts = false     # true 면 localhost·사설망 주소도 가져올 수 있음
+allow_private_hosts = false     # true 면 localhost·사설망 주소도 가져올 수 있음 (클라우드 메타데이터 주소는 항상 차단)

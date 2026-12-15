@@ -109,7 +109,7 @@ search_backend = "auto"   # auto | tavily | brave | searxng
   ```
 - **승인 규칙은 보안 경계가 아닙니다.** 위험 명령 감지는 정규식 기반이라 우회될 수 있습니다. 신뢰할 수 없는 저장소나 입력을 다룰 때는 컨테이너·VM 안에서 실행하세요.
 - terminal 도구가 실행하는 자식 프로세스에서는 API 키 환경변수를 지웁니다.
-- `web_fetch` 는 기본적으로 localhost·사설망·클라우드 메타데이터 주소(169.254.169.254 등)를 막습니다. 내부 문서를 읽어야 하면 `[web] allow_private_hosts = true`.
+- `web_fetch` 는 기본적으로 localhost·사설망 주소를 막습니다. 내부 문서를 읽어야 하면 `[web] allow_private_hosts = true`. 단 **클라우드 메타데이터 주소**(169.254.0.0/16, `metadata.google.internal` 등)는 자격 증명이 새어 나갈 수 있어 어떤 설정으로도 열리지 않습니다.
 
 ## 구조
 

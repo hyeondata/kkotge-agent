@@ -195,7 +195,7 @@ pub struct WebConfig {
     pub fetch_max_bytes: usize,
     /// web_fetch 가 한 번에 돌려줄 최대 문자 수 (나머지는 offset 으로 이어 읽기).
     pub fetch_max_chars: usize,
-    /// localhost·사설망 주소 접근 허용 (기본 false: SSRF 방지).
+    /// localhost·사설망 주소 접근 허용 (기본 false: SSRF 방지). 클라우드 메타데이터 주소는 이 값과 무관하게 항상 막는다.
     pub allow_private_hosts: bool,
 }
 
