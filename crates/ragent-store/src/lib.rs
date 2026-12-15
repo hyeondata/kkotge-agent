@@ -248,7 +248,7 @@ impl Store {
                 .optional()?
                 .ok_or_else(|| StoreError::NotFound("저장된 세션이 없습니다".into()));
         }
-        let pattern = format!("{}%", prefix.replace('%', "").replace('_', ""));
+        let pattern = format!("{}%", prefix.replace(['%', '_'], ""));
         let mut stmt = conn.prepare("SELECT id FROM sessions WHERE id LIKE ?1 LIMIT 2")?;
         let ids: Vec<String> = stmt.query_map([pattern], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         match ids.len() {

@@ -51,7 +51,7 @@ impl AuthSource {
             return Ok(Credential::Bearer(tok));
         }
         if let Some(cmd) = &self.cmd {
-            return self.from_command(cmd).await.map(Credential::Bearer);
+            return self.run_command(cmd).await.map(Credential::Bearer);
         }
         match &self.key_env {
             None => Ok(Credential::None),
@@ -63,7 +63,7 @@ impl AuthSource {
         }
     }
 
-    async fn from_command(&self, cmd: &str) -> Result<String, ProviderError> {
+    async fn run_command(&self, cmd: &str) -> Result<String, ProviderError> {
         let mut cached = self.cached.lock().await;
         if let Some((tok, at)) = cached.as_ref()
             && at.elapsed() < CMD_TOKEN_TTL

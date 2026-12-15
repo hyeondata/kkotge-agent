@@ -1,9 +1,9 @@
 //! 설정.
 //!
-//! - [`Home`]: 상태 디렉터리 (`$RAGENT_HOME`, 기본 `~/.ragent`) 와 그 안의 경로들
-//! - [`Config`]: `config.toml` (모든 키에 기본값이 있어 파일이 없어도 동작)
-//! - [`Secrets`]: 프로세스 환경변수 → `.env` 순으로 비밀값 조회
-//! - [`ProviderConfig`]: 내장 프리셋 위에 사용자 설정을 덮어쓴 프로바이더 설정
+//! - [`Home`] — 상태 디렉터리 (`$RAGENT_HOME`, 기본 `~/.ragent`) 와 그 안의 경로들
+//! - [`Config`] — `config.toml` (모든 키에 기본값이 있어 파일이 없어도 동작)
+//! - [`Secrets`] — 프로세스 환경변수 → `.env` 순으로 비밀값 조회
+//! - [`ProviderConfig`] — 내장 프리셋 위에 사용자 설정을 덮어쓴 프로바이더 설정
 
 mod home;
 mod provider;
@@ -220,9 +220,7 @@ pub fn guess_context_window(model: &str) -> u64 {
     let m = model.to_ascii_lowercase();
     if m.contains("claude-haiku-4-5") {
         200_000
-    } else if m.starts_with("claude-") || m.contains("/claude-") {
-        1_000_000
-    } else if m.contains("gpt-4.1") || m.contains("gemini") {
+    } else if m.starts_with("claude-") || m.contains("/claude-") || m.contains("gpt-4.1") || m.contains("gemini") {
         1_000_000
     } else if m.contains("gpt-5") {
         400_000

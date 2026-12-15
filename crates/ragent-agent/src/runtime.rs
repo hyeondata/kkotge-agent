@@ -1,0 +1,119 @@
+//! 설정, 비밀값, 저장소, 승인자를 묶어 에이전트와 세션을 만든다.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ragent_config::{Config, Home, ProviderConfig, Secrets};
+use ragent_core::Conversation;
+use ragent_store::{NewSession, Store};
+use ragent_tools::{ApprovalGate, Approver, ToolContext, ToolRegistry, ToolSettings};
+use tokio_util::sync::CancellationToken;
+
+use crate::agent::{Agent, AgentError, AgentSettings, Session};
+use crate::prompt;
+
+pub struct Runtime {
+    pub cfg: Config,
+    pub home: Home,
+    pub secrets: Secrets,
+    pub store: Option<Store>,
+    pub approver: Arc<dyn Approver>,
+}
+
+impl Runtime {
+    pub fn provider_config(&self, name: &str) -> Result<ProviderConfig, AgentError> {
+        self.cfg.provider(name).map_err(|e| AgentError::Other(e.to_string()))
+    }
+
+    /// 프로바이더와 모델로 에이전트를 만든다.
+    pub fn agent(&self, provider_name: &str, model: &str) -> Result<Agent, AgentError> {
+        let pcfg = self.provider_config(provider_name)?;
+        let mut cfg = self.cfg.clone();
+        cfg.model.name = model.to_string();
+        let context_window = cfg.context_window(&pcfg);
+        let provider = ragent_providers::build_provider(
+            pcfg,
+            self.secrets.clone(),
+            Duration::from_secs(self.cfg.agent.stream_idle_timeout_secs),
+        )?;
+        Ok(Agent {
+            provider,
+            model: model.to_string(),
+            tools: Arc::new(ToolRegistry::builtin(&self.cfg.tools.enabled, self.cfg.tools.max_result_chars)),
+            settings: AgentSettings {
+                max_iterations: self.cfg.agent.max_iterations,
+                max_parallel_tools: self.cfg.agent.max_parallel_tools,
+                max_retries: self.cfg.agent.max_retries,
+                max_tokens: self.cfg.model.max_tokens,
+                context_window,
+                compression: self.cfg.compression.clone(),
+            },
+            store: self.store.clone(),
+        })
+    }
+
+    fn tool_context(&self, session_id: &str, cwd: PathBuf) -> Result<ToolContext, AgentError> {
+        let gate = ApprovalGate::new(&self.cfg.approvals, self.approver.clone())
+            .map_err(|e| AgentError::Other(format!("approvals 정규식 오류: {e}")))?;
+        Ok(ToolContext {
+            session_id: session_id.to_string(),
+            home: self.home.clone(),
+            cwd: Arc::new(Mutex::new(cwd)),
+            gate: Arc::new(gate),
+            todos: Arc::default(),
+            store: self.store.clone(),
+            settings: Arc::new(ToolSettings {
+                terminal_timeout_secs: self.cfg.tools.terminal_timeout_secs,
+                memory_char_limit: self.cfg.memory.memory_char_limit,
+                user_char_limit: self.cfg.memory.user_char_limit,
+            }),
+            cancel: CancellationToken::new(),
+        })
+    }
+
+    /// 새 세션: 시스템 프롬프트를 만들어 고정하고 저장소에 기록한다.
+    pub async fn new_session(&self, agent: &Agent, cwd: PathBuf) -> Result<Session, AgentError> {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let inputs = prompt::gather(&self.home, &self.cfg, &cwd);
+        let system = prompt::build_system_prompt(&inputs);
+        if let Some(store) = self.store.clone() {
+            let (id2, provider, model, cwd_s, sys) =
+                (id.clone(), agent.provider.name().to_string(), agent.model.clone(), cwd.display().to_string(), system.clone());
+            tokio::task::spawn_blocking(move || {
+                store.create_session(&NewSession {
+                    id: &id2,
+                    provider: &provider,
+                    model: &model,
+                    cwd: &cwd_s,
+                    system_prompt: &sys,
+                })
+            })
+            .await
+            .map_err(|e| AgentError::Other(e.to_string()))??;
+        }
+        let tools = self.tool_context(&id, cwd)?;
+        Ok(Session::new(id, Conversation::new(system), tools, 0, false))
+    }
+
+    /// 저장된 세션을 이어간다. 시스템 프롬프트는 저장된 것을 그대로 쓴다 (캐시 접두 유지).
+    pub async fn resume_session(&self, id_or_prefix: &str) -> Result<Session, AgentError> {
+        let store = self.store.clone().ok_or_else(|| AgentError::Other("세션 저장소가 없습니다".into()))?;
+        let prefix = id_or_prefix.to_string();
+        let stored = tokio::task::spawn_blocking(move || {
+            let id = store.resolve_id(&prefix)?;
+            store.load(&id)
+        })
+        .await
+        .map_err(|e| AgentError::Other(e.to_string()))??;
+        let count = stored.messages.len();
+        let conversation =
+            Conversation::from_parts(stored.system_prompt, stored.messages, stored.meta.history_rewritten)?;
+        let cwd = PathBuf::from(&stored.meta.cwd);
+        let cwd = if cwd.is_dir() { cwd } else { std::env::current_dir().unwrap_or_default() };
+        let tools = self.tool_context(&stored.meta.id, cwd)?;
+        let mut session = Session::new(stored.meta.id, conversation, tools, count, stored.meta.title.is_some());
+        session.usage = stored.meta.usage;
+        Ok(session)
+    }
+}

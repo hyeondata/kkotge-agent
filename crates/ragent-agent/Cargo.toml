@@ -1,6 +1,29 @@
 [package]
 name = "ragent-agent"
-version = "0.1.0"
-edition = "2024"
+description = "rust-agent 에이전트 루프: 프롬프트 조립, 턴 실행, 도구 배치, 재시도, 압축, 세션"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
+ragent-config.workspace = true
+ragent-core.workspace = true
+ragent-providers.workspace = true
+ragent-store.workspace = true
+ragent-tools.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
