@@ -99,6 +99,7 @@ fn setup(dir: &Path, provider: Arc<dyn Provider>, store: Option<Store>) -> (Agen
         settings: Arc::new(ToolSettings::default()),
         web: Arc::default(),
         cancel: CancellationToken::new(),
+        events: None,
     };
     let enabled: Vec<String> = ["files", "todo"].iter().map(|s| s.to_string()).collect();
     let agent = Agent {

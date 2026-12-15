@@ -11,6 +11,7 @@ use kkotge_tools::{ApprovalGate, Approver, ToolContext, ToolRegistry, ToolSettin
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::{Agent, AgentError, AgentSettings, Session};
+use crate::delegate;
 use crate::prompt;
 
 pub struct Runtime {
@@ -30,6 +31,43 @@ impl Runtime {
 
     /// 프로바이더와 모델로 에이전트를 만든다.
     pub fn agent(&self, provider_name: &str, model: &str) -> Result<Agent, AgentError> {
+        let (provider, settings) = self.model_parts(provider_name, model, self.cfg.agent.max_iterations)?;
+        let mut tools = self.registry();
+        if self.cfg.tools.enabled.iter().any(|t| t == "delegate") {
+            let d = &self.cfg.delegation;
+            let child_sets = d.child_toolsets(&self.cfg.tools.enabled);
+            let child_tools =
+                tools.subset(|t| child_sets.iter().any(|s| s == t.toolset()) && t.spec().name != delegate::TOOL_NAME);
+            let (child_provider, child_settings, child_model) = match (&d.provider, &d.model) {
+                (None, None) => {
+                    (provider.clone(), AgentSettings { max_iterations: d.max_iterations, ..settings.clone() }, model)
+                }
+                (p, m) => {
+                    let p = p.as_deref().unwrap_or(provider_name);
+                    let m = m.as_deref().unwrap_or(model);
+                    let (cp, cs) = self.model_parts(p, m, d.max_iterations)?;
+                    (cp, cs, m)
+                }
+            };
+            tools.register(Arc::new(delegate::DelegateTool {
+                provider: child_provider,
+                model: child_model.to_string(),
+                tools: Arc::new(child_tools),
+                settings: child_settings,
+                cfg: Arc::new(self.cfg.clone()),
+                home: self.home.clone(),
+                max_concurrent: d.max_concurrent.max(1),
+            }));
+        }
+        Ok(Agent { provider, model: model.to_string(), tools: Arc::new(tools), settings, store: self.store.clone() })
+    }
+
+    fn model_parts(
+        &self,
+        provider_name: &str,
+        model: &str,
+        max_iterations: u32,
+    ) -> Result<(Arc<dyn kkotge_providers::Provider>, AgentSettings), AgentError> {
         let mut pcfg = self.provider_config(provider_name)?;
         if pcfg.api == kkotge_config::ApiKind::CodexResponses && pcfg.oauth_file.is_none() {
             pcfg.oauth_file = Some(self.home.codex_auth_path());
@@ -42,20 +80,15 @@ impl Runtime {
             self.secrets.clone(),
             Duration::from_secs(self.cfg.agent.stream_idle_timeout_secs),
         )?;
-        Ok(Agent {
-            provider,
-            model: model.to_string(),
-            tools: Arc::new(self.registry()),
-            settings: AgentSettings {
-                max_iterations: self.cfg.agent.max_iterations,
-                max_parallel_tools: self.cfg.agent.max_parallel_tools,
-                max_retries: self.cfg.agent.max_retries,
-                max_tokens: self.cfg.model.max_tokens,
-                context_window,
-                compression: self.cfg.compression.clone(),
-            },
-            store: self.store.clone(),
-        })
+        let settings = AgentSettings {
+            max_iterations,
+            max_parallel_tools: self.cfg.agent.max_parallel_tools,
+            max_retries: self.cfg.agent.max_retries,
+            max_tokens: self.cfg.model.max_tokens,
+            context_window,
+            compression: self.cfg.compression.clone(),
+        };
+        Ok((provider, settings))
     }
 
     /// 내장 도구 + (툴셋 `mcp` 가 켜져 있으면) MCP 도구. 이름이 겹치면 내장 도구가 이긴다.
@@ -85,9 +118,11 @@ impl Runtime {
                 terminal_timeout_secs: self.cfg.tools.terminal_timeout_secs,
                 memory_char_limit: self.cfg.memory.memory_char_limit,
                 user_char_limit: self.cfg.memory.user_char_limit,
+                skills: self.cfg.skills.clone(),
             }),
             web: Arc::new(kkotge_tools::web::WebEnv::new(self.cfg.web.clone(), self.secrets.clone())),
             cancel: CancellationToken::new(),
+            events: None,
         })
     }
 

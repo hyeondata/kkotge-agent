@@ -109,7 +109,7 @@ impl Agent {
         session.conversation.push(Message::user(input))?;
         self.persist(session).await?;
 
-        let cx = ToolContext { cancel: cancel.clone(), ..session.tools.clone() };
+        let cx = ToolContext { cancel: cancel.clone(), events: Some(events.clone()), ..session.tools.clone() };
         let mut overflow_retry_used = false;
 
         for _ in 0..self.settings.max_iterations {

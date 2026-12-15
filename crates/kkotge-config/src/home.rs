@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 /// ```text
 /// $KKOTGE_HOME (기본 ~/.kkotge)
 /// ├── config.toml
+/// ├── skills/         사용자 스킬 (<이름>/SKILL.md)
 /// ├── .env              비밀값 (API 키)
 /// ├── SOUL.md           에이전트 정체성 (선택)
 /// ├── memories/         MEMORY.md, USER.md
@@ -77,6 +78,10 @@ impl Home {
     /// 문서 크롤 검색: sources.json 과 tantivy 색인.
     pub fn docs_dir(&self) -> PathBuf {
         self.root.join("docs")
+    }
+    /// 사용자 스킬: `skills/<이름>/SKILL.md`.
+    pub fn skills_dir(&self) -> PathBuf {
+        self.root.join("skills")
     }
     pub fn history_path(&self) -> PathBuf {
         self.root.join("history")

@@ -24,6 +24,8 @@ const HELP: &str = "\
 /compress          지금 대화를 압축
 /usage             이 세션의 토큰 사용량
 /yolo              승인 모드 전환 (manual ↔ auto)
+/skills            스킬 목록
+/<스킬> [요청]     스킬을 직접 실행 (예: /deploy staging 에 배포)
 /quit              종료
 여러 줄 입력: 줄 끝에 \\ 를 붙이면 다음 줄로 이어집니다. 실행 중 Ctrl+C 는 이번 턴만 중단합니다.";
 
@@ -207,7 +209,40 @@ pub async fn interactive(runtime: &Runtime, mut opts: Options, resume: Option<&s
                     gate.set_mode(next);
                     println!("승인 모드: {next:?}");
                 }
-                _ => println!("알 수 없는 명령 /{name}. /help 를 보세요"),
+                "skills" => {
+                    let all = kkotge_tools::skills::discover(&runtime.home, &session.tools.cwd(), &runtime.cfg.skills);
+                    if all.is_empty() {
+                        println!("스킬이 없습니다 ({})", runtime.home.skills_dir().display());
+                    }
+                    for s in all {
+                        println!("  {} {}", st.bold(&format!("/{}", s.name)), st.dim(&s.description));
+                    }
+                }
+                _ => {
+                    let skill = runtime
+                        .cfg
+                        .tools
+                        .enabled
+                        .iter()
+                        .any(|t| t == "skills")
+                        .then(|| {
+                            kkotge_tools::skills::find(&runtime.home, &session.tools.cwd(), &runtime.cfg.skills, name)
+                        })
+                        .flatten();
+                    let Some(skill) = skill else {
+                        println!("알 수 없는 명령 /{name}. /help 를 보세요");
+                        continue;
+                    };
+                    match kkotge_tools::skills::invocation_message(&skill, arg) {
+                        Ok(msg) => {
+                            println!("{}", st.dim(&format!("스킬 {} 실행", skill.name)));
+                            if let Err(e) = turn(&agent, &mut session, msg, opts.show_reasoning).await {
+                                println!("{}", st.red(&format!("오류: {e}")));
+                            }
+                        }
+                        Err(e) => println!("{}", st.red(&format!("스킬을 읽을 수 없습니다: {e}"))),
+                    }
+                }
             }
             continue;
         }

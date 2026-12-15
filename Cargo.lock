@@ -1413,6 +1413,7 @@ dependencies = [
  "kkotge-providers",
  "kkotge-store",
  "kkotge-tools",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",

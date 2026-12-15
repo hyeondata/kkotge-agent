@@ -71,6 +71,11 @@ enum Command {
         #[command(subcommand)]
         action: McpCmd,
     },
+    /// 스킬 목록과 내용 보기.
+    Skills {
+        #[command(subcommand)]
+        action: SkillsCmd,
+    },
     /// 문서 크롤 검색: 문서 사이트를 크롤링해 로컬 색인으로 검색한다.
     Docs {
         #[command(subcommand)]
@@ -82,6 +87,14 @@ enum Command {
 pub enum McpCmd {
     /// 설정한 서버에 연결해 상태와 도구 목록을 보여 준다.
     List,
+}
+
+#[derive(Subcommand)]
+pub enum SkillsCmd {
+    /// 찾은 스킬 목록 (프로젝트 → 사용자 → 추가 디렉터리 순으로 우선).
+    List,
+    /// 스킬의 SKILL.md 와 파일 목록.
+    Show { name: String },
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -190,6 +203,7 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
             return commands::logout_codex(&home).map(|_| Default::default());
         }
         Some(Command::Mcp { action: McpCmd::List }) => return commands::mcp_list(&home).await,
+        Some(Command::Skills { action }) => return commands::skills(&home, action).map(|_| Default::default()),
         Some(Command::Docs { action }) => return commands::docs(&home, action).await.map(|_| Default::default()),
         _ => {}
     }

@@ -1,6 +1,6 @@
 # kkotge-agent 아키텍처 (구현 기준)
 
-> 최종 갱신: 2026-12-15 (MCP 클라이언트 추가) · 대상 버전: 0.1.0
+> 최종 갱신: 2026-12-15 (서브에이전트 위임, 스킬 추가) · 대상 버전: 0.1.0
 >
 > 이 문서는 **지금 코드가 실제로 어떻게 생겼는지** 를 적는다. 최초 계획은 [hermes-port-design.md](hermes-port-design.md),
 > 왜 그렇게 정했는지는 [decisions.md](decisions.md) 에 있다. 구조가 바뀌면 이 문서를 같이 고친다.
@@ -43,7 +43,7 @@
 | `kkotge-docs` | 문서 사이트 크롤러, robots.txt, tantivy 색인, 출처 목록 | `Library`, `Source`, `DocIndex`, `Robots`, `crawl` |
 | `kkotge-mcp` | MCP 서버 연결(stdio·Streamable HTTP), MCP 도구를 `Tool` 로 감싸기, 결과 변환 | `McpHub`, `McpTool`, `ServerReport` |
 | `kkotge-tools` | 도구 레지스트리, 실행·검증·결과 자르기, 승인 게이트, 내장 도구 | `Tool` 트레이트, `ToolRegistry`, `ToolContext`, `ApprovalGate` |
-| `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개 | `Agent`, `Session`, `Runtime`, `TurnOutcome` |
+| `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개, 서브에이전트 위임 | `Agent`, `Session`, `Runtime`, `TurnOutcome`, `DelegateTool` |
 | `kkotge-cli` | `kkotge` 실행 파일: REPL, 렌더링, 터미널 승인자, 하위 명령 | — |
 
 ## 3. 대화 모델과 불변식 (`kkotge-core`)
@@ -127,6 +127,11 @@ run_turn(input)
 | `session_search` | session_search | ✓ | 다른 세션 FTS 검색 |
 | `web_search` | web | ✓ | Tavily / Brave / SearXNG, 결과 1–10건 |
 | `web_fetch` | web | ✓ | URL → 텍스트(HTML 은 html2text, 링크는 각주), offset 으로 이어 읽기, 내부망 차단 |
+| `doc_search` / `doc_index` | docs | ✓ / | 문서 크롤 검색 (§7.2) |
+| `skill_view` | skills | ✓ | 스킬 목록·SKILL.md·참고 파일 읽기 (§7.5) |
+| `skill_manage` | skills | | 사용자 스킬 만들기·고치기·지우기 |
+| `delegate_task` | delegate | | 하위 에이전트 위임, 여러 작업 동시 실행 (§7.4, `kkotge-agent::delegate`) |
+| `mcp__*` | mcp | 힌트 | MCP 서버 도구 (§7.3) |
 
 실행 경로: 인자 JSON 파싱 → 스키마 검증 → 실행 → 결과가 `max_result_chars` 를 넘으면 앞 40%/뒤 60% 만 남기고 전체는 `spillover/` 파일로.
 
@@ -170,6 +175,24 @@ run_turn(input)
 - stdio 자식 프로세스: `SCRUBBED_ENV`(API 키) 를 지운 환경 + 설정의 `env`, stderr 는 `logs/mcp-<서버>.log`. command·args·env·cwd·url·headers 의 `${VAR}` 는 환경변수·`.env` 로 채운다. HTTP 의 `Authorization: Bearer …` 는 rmcp 의 auth 헤더로 넘긴다.
 - 지원하지 않는 것(지금): MCP OAuth 로그인, resources·prompts·sampling, 서버가 보내는 `tools/list_changed` 반영(다시 시작해야 함).
 
+### 7.4 서브에이전트 위임 (`kkotge-agent::delegate`, 툴셋 `delegate`)
+
+- `Runtime::agent()` 가 부모 레지스트리를 만든 뒤, 하위용 레지스트리(`ToolRegistry::subset`)를 골라 `DelegateTool` 을 등록한다. 하위 툴셋은 `[delegation] toolsets`(없으면 부모 것)에서 `DELEGATION_BLOCKED_TOOLSETS`(`delegate`, `memory`)를 뺀 것이고, 부모에 없는 툴셋은 켤 수 없다. 그래서 깊이는 항상 1.
+- 인자 `tasks: [{goal, context?}]` (1–`max_concurrent`, 기본 3). 작업마다 새 `Session`(빈 대화, 저장 안 함)과 `Agent`(같은 프로바이더 또는 `[delegation] provider/model`, `max_iterations` 기본 50)를 만들어 `join_all` 로 동시에 돌린다.
+- 하위 시스템 프롬프트: `build_subagent_prompt` — 하위 에이전트 정체성 + 같은 프로젝트 지침·스킬 목록·환경, 장기 기억과 사용자 정보는 빼고 SOUL.md 도 쓰지 않는다. 첫 메시지는 `goal` + `<context>`.
+- `ToolContext` 공유/분리: 승인 게이트(세션 허용 포함)와 취소 토큰은 공유, 작업 디렉터리(시작값만 복사)·todo·세션 ID(`<부모>-subN`)는 따로.
+- 이벤트: `ToolContext.events`(턴 동안만 Some)로 부모 화면에 보낸다. 하위의 도구 시작·실패·알림·재시도는 `AgentEvent::SubagentProgress{task, message}`, 사용량은 `Usage` 로 전달하고 본문 스트림은 보내지 않는다.
+- 결과: 작업별 `[상태 · 도구 호출 수 · 토큰]` + 마지막 assistant 텍스트, 여러 개면 `## 작업 N` 으로 입력 순서대로. 모두 오류면 도구 오류.
+
+### 7.5 스킬 (`kkotge-tools::skills`, 툴셋 `skills`)
+
+- 스킬 = 디렉터리 + `SKILL.md`(앞머리 `name`, `description`; 없으면 디렉터리 이름과 첫 본문 줄). 앞머리는 `---` 사이의 `키: 값` 한 줄 형식만 읽는다(YAML 의존성 없음).
+- 찾는 순서(같은 이름은 앞이 이김): 프로젝트 `<cwd>/.kkotge/skills` (`load_project`) → `~/.kkotge/skills` → `extra_dirs`. 이름 규칙 `[a-z0-9][a-z0-9._-]{0,63}`.
+- 시스템 프롬프트: 세션 시작 때 `<skills>` 블록에 이름·설명(기본 200자)만 넣고 고정한다. 본문은 `skill_view` 로 필요할 때 읽는다(점진적 공개).
+- `skill_view`: 목록 / SKILL.md + 참고 파일 목록 / 디렉터리 안 파일. 경로는 상대 경로만, `..`·절대 경로·밖을 가리키는 심볼릭 링크 거부.
+- `skill_manage`: 사용자 디렉터리에만 쓴다. create·edit 는 앞머리 검증(name = 디렉터리, description 필수, 본문 필수, 200KB 이하), patch 는 유일 매치 치환, write_file/remove_file, delete. 비밀값 표지가 보이면 거부. 원자적 쓰기.
+- CLI: `kkotge skills list|show`, REPL `/skills`, `/<스킬> 요청` 은 SKILL.md 본문을 담은 사용자 메시지로 턴을 시작한다(내장 명령이 이름 충돌 시 우선).
+
 ## 8. 저장소 (`kkotge-store`)
 
 `~/.kkotge/state.db` — SQLite WAL, busy_timeout 5초, 외래 키.
@@ -188,6 +211,7 @@ spillover/       잘린 도구 결과 원문
 auth/            구독 로그인 토큰 (codex.json, 0600)
 docs/            문서 크롤 검색: sources.json, index/ (tantivy)
 logs/            MCP stdio 서버 stderr (mcp-<서버>.log)
+skills/          사용자 스킬 (<이름>/SKILL.md + 참고 파일)
 history          REPL 입력 기록
 ```
 
@@ -195,5 +219,5 @@ history          REPL 입력 기록
 
 ## 10. 품질 관리
 
-- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
+- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-agent/tests/delegate.rs`(하위 대화 분리·병렬 실행·도구 제한) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
 - CI(`.github/workflows/ci.yml`): rustfmt, clippy `-D warnings`, 테스트(ubuntu, macOS), MSRV 1.95 check, 릴리스 빌드 아티팩트.

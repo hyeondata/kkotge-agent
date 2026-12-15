@@ -4,13 +4,14 @@
 //! - [`ToolRegistry`]: 켠 도구 목록. 세션 시작 때 한 번 만들고 바꾸지 않는다 (프롬프트 캐시 보존).
 //! - [`ToolContext`]: 실행 중 도구가 쓰는 공유 상태 (작업 디렉터리, 승인 게이트, 취소 토큰 등)
 //! - [`approval`]: 위험 명령 탐지와 승인
-//! - 내장 도구: [`files`], [`terminal`], [`todo`], [`memory`], [`session_search`], [`web`], [`docs`]
+//! - 내장 도구: [`files`], [`terminal`], [`todo`], [`memory`], [`session_search`], [`web`], [`docs`], [`skills`]
 
 pub mod approval;
 pub mod docs;
 pub mod files;
 pub mod memory;
 pub mod session_search;
+pub mod skills;
 pub mod terminal;
 pub mod todo;
 pub mod web;
@@ -19,8 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use kkotge_config::Home;
-use kkotge_core::{ToolCall, ToolSpec, validate_args};
+use kkotge_config::{Home, SkillsConfig};
+use kkotge_core::{EventTx, ToolCall, ToolSpec, validate_args};
 use kkotge_store::Store;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -45,11 +46,17 @@ pub struct ToolSettings {
     pub terminal_timeout_secs: u64,
     pub memory_char_limit: usize,
     pub user_char_limit: usize,
+    pub skills: SkillsConfig,
 }
 
 impl Default for ToolSettings {
     fn default() -> Self {
-        Self { terminal_timeout_secs: 180, memory_char_limit: 2_200, user_char_limit: 1_375 }
+        Self {
+            terminal_timeout_secs: 180,
+            memory_char_limit: 2_200,
+            user_char_limit: 1_375,
+            skills: SkillsConfig::default(),
+        }
     }
 }
 
@@ -67,6 +74,8 @@ pub struct ToolContext {
     /// 웹 도구 설정과 HTTP 클라이언트.
     pub web: Arc<kkotge_web::WebEnv>,
     pub cancel: CancellationToken,
+    /// 턴 동안 화면에 진행 상황을 보낼 채널 (하위 에이전트 진행 표시 등). 턴 밖에서는 None.
+    pub events: Option<EventTx>,
 }
 
 impl ToolContext {
@@ -137,6 +146,8 @@ impl ToolRegistry {
             Arc::new(web::WebFetch),
             Arc::new(docs::DocSearch),
             Arc::new(docs::DocIndex),
+            Arc::new(skills::SkillView),
+            Arc::new(skills::SkillManage),
         ];
         let mut reg = Self::new(max_result_chars);
         for t in all {
@@ -155,6 +166,18 @@ impl ToolRegistry {
         }
         self.tools.push(tool);
         true
+    }
+
+    /// 조건에 맞는 도구만 담은 새 레지스트리 (순서 유지).
+    pub fn subset(&self, keep: impl Fn(&dyn Tool) -> bool) -> Self {
+        Self {
+            tools: self.tools.iter().filter(|t| keep(t.as_ref())).cloned().collect(),
+            max_result_chars: self.max_result_chars,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tools.is_empty()
     }
 
     pub fn get(&self, name: &str) -> Option<&Arc<dyn Tool>> {
@@ -287,6 +310,7 @@ pub(crate) mod testutil {
             settings: Arc::new(ToolSettings::default()),
             web: Arc::default(),
             cancel: CancellationToken::new(),
+            events: None,
         }
     }
 }

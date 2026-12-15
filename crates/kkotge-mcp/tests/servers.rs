@@ -36,6 +36,7 @@ fn context(dir: &Path) -> ToolContext {
         settings: Arc::new(ToolSettings::default()),
         web: Arc::default(),
         cancel: CancellationToken::new(),
+        events: None,
     }
 }
 

@@ -93,6 +93,12 @@ pub async fn render(mut rx: UnboundedReceiver<AgentEvent>, show_reasoning: bool)
                 newline_if_needed(&mut mode, &mut out);
                 let _ = writeln!(out, "{}", st.dim(&format!("◇ 대화 압축: ~{before_tokens} → ~{after_tokens} 토큰")));
             }
+            AgentEvent::SubagentProgress { task, message } => {
+                newline_if_needed(&mut mode, &mut out);
+                let line = message.lines().next().unwrap_or("");
+                let short: String = line.chars().take(120).collect();
+                let _ = writeln!(out, "{}", st.dim(&format!("  ↳ [{task}] {short}")));
+            }
             AgentEvent::Notice(n) => {
                 newline_if_needed(&mut mode, &mut out);
                 let _ = writeln!(out, "{}", st.yellow(&format!("! {n}")));

@@ -17,6 +17,8 @@
 - **위험 명령 승인**: `rm -rf`, `sudo`, `git push -f` 등은 실행 전에 물어봄
 - **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(키 없이 쓰는 내장 메타검색 + Tavily · Brave · SearXNG)
 - **문서 크롤 검색**: 라이브러리 문서·사내 위키를 크롤링해 로컬 tantivy 색인으로 검색 (`doc_search`, `kkotge docs`), 한국어 부분 일치 지원
+- **서브에이전트 위임**: `delegate_task` 로 하위 에이전트에게 일을 맡기고 보고만 받음, 여러 작업 동시 실행
+- **스킬**: `SKILL.md` 작업 지침 묶음을 필요할 때 읽어 따름, 모델이 스스로 만들고 고침, REPL 에서 `/<스킬>` 로 실행
 - **MCP 클라이언트**: stdio·Streamable HTTP MCP 서버의 도구를 그대로 가져와 사용 (`[mcp.servers.*]`, `kkotge mcp list`)
 - **순수 Rust**: 단일 실행 파일, Node.js·Python 런타임 불필요 (MCP 서버가 필요로 하는 런타임은 별개)
 
@@ -139,6 +141,43 @@ kkotge docs search "lifetimes" -s rustbook
 - 색인은 `~/.kkotge/docs/` 에 있고, 대화 중에는 모델이 `doc_search` 로 검색하고 `doc_index` 로 출처를 추가·갱신합니다.
 - 다시 크롤링하면 그 출처의 문서를 통째로 바꿉니다. 한 페이지도 못 가져오면 기존 색인을 그대로 둡니다.
 
+### 서브에이전트 위임
+
+모델이 `delegate_task` 로 하위 에이전트에게 일을 맡깁니다. 하위 에이전트는 빈 대화에서 목표와 맥락만 받아 자기 도구로 일하고, **최종 보고만** 돌려줍니다. 그래서 넓은 조사나 긴 작업을 해도 본 대화의 컨텍스트가 덜 찹니다. 작업을 여러 개 주면 동시에 돌리고, 진행 상황은 `↳ [1] terminal cargo test` 처럼 보입니다.
+
+```toml
+[delegation]
+max_concurrent = 3        # 한 번에 동시에 돌릴 하위 작업 수
+max_iterations = 50       # 하위 에이전트 한 명의 모델 호출 한도
+# model = "claude-sonnet-5-5"   # 하위 에이전트만 다른 모델로
+```
+
+- 하위 에이전트는 다시 위임하거나 장기 기억(`memory`)을 쓰지 못합니다. 승인 규칙은 부모와 같이 적용됩니다.
+- 하위 대화는 저장하지 않습니다. 토큰 사용량은 화면 합계에 더해집니다.
+
+### 스킬
+
+스킬은 "이런 일은 이렇게 한다" 는 지침 묶음입니다. 시스템 프롬프트에는 이름과 설명만 들어가고, 요청이 맞으면 모델이 `skill_view` 로 본문을 읽어 따릅니다.
+
+```
+~/.kkotge/skills/eda/SKILL.md          사용자 스킬
+<프로젝트>/.kkotge/skills/deploy/SKILL.md  프로젝트 스킬 (같은 이름이면 이쪽이 우선)
+```
+
+```markdown
+---
+name: eda
+description: 새 데이터셋을 받았을 때 탐색적 분석 순서
+---
+1. 행·열 수, dtype, 결측 비율을 표로 본다
+2. ...
+```
+
+- 참고 파일(`references/`, `templates/`, `scripts/`)을 같이 둘 수 있고, 모델은 `skill_view` 의 `file` 로 읽습니다.
+- 모델이 `skill_manage` 로 사용자 스킬을 만들고 고칩니다(여러 단계 작업을 해낸 뒤 절차를 남기기). 새 스킬은 다음 세션 목록에 나타납니다.
+- REPL 에서 `/skills` 로 목록을, `/<스킬> 요청` 으로 직접 실행합니다. 터미널에서는 `kkotge skills list` / `kkotge skills show <이름>`.
+- 프로젝트 스킬은 저장소에 들어 있는 지침이라 `AGENTS.md` 처럼 그대로 믿습니다. 신뢰할 수 없는 저장소에서는 `[skills] load_project = false`.
+
 ### MCP 서버 연결
 
 [MCP](https://modelcontextprotocol.io) 서버의 도구를 kkotge 도구로 씁니다. 도구 이름은 `mcp__<서버>__<도구>` 입니다.
@@ -187,8 +226,8 @@ crates/
 ├── kkotge-web        웹 가져오기(SSRF 방지), HTML→텍스트, 검색 백엔드·내장 메타검색
 ├── kkotge-docs       문서 크롤러(robots.txt) + tantivy 색인
 ├── kkotge-mcp        MCP 클라이언트 (rmcp): 서버 연결, MCP 도구 → kkotge 도구
-├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서
-├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립
+├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서/스킬
+├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립, 서브에이전트 위임
 └── kkotge-cli        `kkotge` 실행 파일 (REPL)
 ```
 
@@ -206,13 +245,12 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트)가 끝났습니다. 다음 순서:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션), P2 일부(스킬), P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트, 서브에이전트 위임)가 끝났습니다. 다음 순서:
 
-1. 서브에이전트 위임, 스킬
-2. 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
-3. 게이트웨이 (Slack/Telegram 등), 예약 작업
+1. 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
+2. 게이트웨이 (Slack/Telegram 등), 예약 작업
 
-ML/데이터 작업용 도구(노트북 실행, 실험 추적 연동)는 본체에 넣지 않고 **별도 플러그인(MCP 서버)** 으로 만듭니다 ([ADR 0017](docs/design/decisions.md)).
+ML/데이터 작업용 도구(노트북 실행, 실험 추적 연동)는 본체에 넣지 않고 **별도 플러그인(MCP 서버)** 으로 만듭니다 ([ADR 0017](docs/design/decisions.md)). 분석 절차 자체는 스킬로 남길 수 있습니다.
 
 ## 라이선스
 

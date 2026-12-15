@@ -19,7 +19,20 @@ Work style:
 - For multi-step work, keep a todo_list and update it as you go.
 - If a command is refused or a tool fails, read the error and adjust instead of repeating the same call.
 - Save durable facts about the environment or the user's preferences with the memory tool; don't save one-off details or secrets.
-- Answer in the language the user writes in. Be concise and concrete.";
+- Answer in the language the user writes in. Be concise and concrete.
+- For a large independent sub-task (broad research, a separate module, a long investigation), you can hand it to a \
+subagent with delegate_task; it works in its own context and returns only a summary.";
+
+/// 하위 에이전트 정체성. 사용자의 SOUL.md 대신 쓴다 (하위 에이전트는 사용자와 대화하지 않는다).
+const SUBAGENT_IDENTITY: &str = "\
+You are a subagent of kkotge-agent. Another agent delegated one task to you; the user does not see your messages, \
+only your final reply, which goes back to that agent.
+
+Work style:
+- Do exactly the delegated task with your tools. Inspect before changing; don't expand the scope.
+- You can't ask questions. If something is ambiguous, make a reasonable choice and say so in the report.
+- When done, reply with a concise report: what you did, the key findings or results (with file paths, commands and \
+their actual outcome), and anything left unresolved. Don't claim something worked unless you verified it.";
 
 #[derive(Clone, Debug, Default)]
 pub struct PromptInputs {
@@ -29,6 +42,8 @@ pub struct PromptInputs {
     pub project_files: Vec<(String, String)>,
     pub memory: Option<String>,
     pub user_profile: Option<String>,
+    /// 스킬 목록 ([`kkotge_tools::skills::index_prompt`]).
+    pub skills: Option<String>,
     pub cwd: String,
     pub os: String,
     pub date: String,
@@ -50,6 +65,9 @@ pub fn build_system_prompt(i: &PromptInputs) -> String {
     if let Some(u) = &i.user_profile {
         out.push_str(&format!("\n\n<user_profile>\nWhat you know about the user:\n{u}\n</user_profile>"));
     }
+    if let Some(sk) = &i.skills {
+        out.push_str(&format!("\n\n<skills>\n{sk}\n</skills>"));
+    }
     out.push_str("\n\n<environment>\n");
     out.push_str(&format!("working_directory: {}\n", i.cwd));
     if let Some(b) = &i.git_branch {
@@ -57,6 +75,16 @@ pub fn build_system_prompt(i: &PromptInputs) -> String {
     }
     out.push_str(&format!("os: {}\nsession_date: {}\n</environment>", i.os, i.date));
     out
+}
+
+/// 하위 에이전트용: 같은 프로젝트 지침·스킬·환경, 다른 정체성, 장기 기억·사용자 정보는 넣지 않는다.
+pub fn build_subagent_prompt(i: &PromptInputs) -> String {
+    build_system_prompt(&PromptInputs {
+        soul: Some(SUBAGENT_IDENTITY.to_string()),
+        memory: None,
+        user_profile: None,
+        ..i.clone()
+    })
 }
 
 /// 디스크에서 프롬프트 재료를 모은다.
@@ -73,11 +101,18 @@ pub fn gather(home: &Home, cfg: &Config, cwd: &Path) -> PromptInputs {
         }
     }
     let (memory, user_profile) = if cfg.memory.enabled { kkotge_tools::memory::snapshot(home) } else { (None, None) };
+    let skills = if cfg.tools.enabled.iter().any(|t| t == "skills") {
+        let all = kkotge_tools::skills::discover(home, cwd, &cfg.skills);
+        kkotge_tools::skills::index_prompt(&all, cfg.skills.max_description_chars)
+    } else {
+        None
+    };
     PromptInputs {
         soul: read(&home.soul_path()),
         project_files,
         memory,
         user_profile,
+        skills,
         cwd: cwd.display().to_string(),
         os: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
         date: chrono::Local::now().format("%Y-%m-%d").to_string(),
@@ -119,6 +154,23 @@ mod tests {
         assert!(pos("kkotge-agent") < pos("use cargo"));
         assert!(pos("use cargo") < pos("db is postgres"));
         assert!(pos("prefers Korean") < pos("working_directory: /w"));
+    }
+
+    #[test]
+    fn skills_block_and_subagent_prompt() {
+        let i = PromptInputs {
+            soul: Some("I am Zed.".into()),
+            memory: Some("secret-ish note".into()),
+            skills: Some("- deploy: 배포".into()),
+            cwd: "/w".into(),
+            ..Default::default()
+        };
+        let main = build_system_prompt(&i);
+        assert!(main.find("<skills>").unwrap() < main.find("<environment>").unwrap());
+        let sub = build_subagent_prompt(&i);
+        assert!(sub.starts_with("You are a subagent"));
+        assert!(sub.contains("- deploy: 배포") && sub.contains("working_directory: /w"));
+        assert!(!sub.contains("I am Zed.") && !sub.contains("secret-ish note"));
     }
 
     #[test]

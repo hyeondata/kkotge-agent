@@ -32,6 +32,11 @@ pub enum AgentEvent {
         after_tokens: usize,
     },
     Notice(String),
+    /// 하위 에이전트(`delegate_task`)의 진행 상황. `task` 는 1부터.
+    SubagentProgress {
+        task: usize,
+        message: String,
+    },
 }
 
 pub type EventTx = tokio::sync::mpsc::UnboundedSender<AgentEvent>;

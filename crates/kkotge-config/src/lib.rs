@@ -43,6 +43,8 @@ pub struct Config {
     pub memory: MemoryConfig,
     pub web: WebConfig,
     pub mcp: McpConfig,
+    pub delegation: DelegationConfig,
+    pub skills: SkillsConfig,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,7 +86,7 @@ impl Default for AgentConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToolsConfig {
-    /// 켤 툴셋: files, terminal, todo, memory, session_search, web
+    /// 켤 툴셋: files, terminal, todo, memory, session_search, web, docs, mcp, skills, delegate
     pub enabled: Vec<String>,
     pub terminal_timeout_secs: u64,
     /// 도구 결과 하나의 최대 문자 수. 넘으면 앞 40% / 뒤 60% 를 남기고 자른다.
@@ -94,12 +96,76 @@ pub struct ToolsConfig {
 impl Default for ToolsConfig {
     fn default() -> Self {
         Self {
-            enabled: ["files", "terminal", "todo", "memory", "session_search", "web", "docs", "mcp"]
-                .map(String::from)
-                .to_vec(),
+            enabled: [
+                "files",
+                "terminal",
+                "todo",
+                "memory",
+                "session_search",
+                "web",
+                "docs",
+                "mcp",
+                "skills",
+                "delegate",
+            ]
+            .map(String::from)
+            .to_vec(),
             terminal_timeout_secs: 180,
             max_result_chars: 100_000,
         }
+    }
+}
+
+/// 서브에이전트 위임 (`delegate_task` 도구).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DelegationConfig {
+    /// 한 번의 `delegate_task` 호출에서 동시에 돌릴 수 있는 하위 작업 수.
+    pub max_concurrent: usize,
+    /// 하위 에이전트 한 명의 모델 호출 한도.
+    pub max_iterations: u32,
+    /// 하위 에이전트가 쓸 툴셋. 없으면 부모의 툴셋에서 `memory`, `delegate` 를 뺀 것.
+    pub toolsets: Option<Vec<String>>,
+    /// 하위 에이전트용 프로바이더·모델. 없으면 부모와 같다.
+    pub provider: Option<String>,
+    pub model: Option<String>,
+}
+
+impl Default for DelegationConfig {
+    fn default() -> Self {
+        Self { max_concurrent: 3, max_iterations: 50, toolsets: None, provider: None, model: None }
+    }
+}
+
+/// 하위 에이전트가 절대 쓰지 않는 툴셋: 재귀 위임, 공유 장기 기억 쓰기.
+pub const DELEGATION_BLOCKED_TOOLSETS: &[&str] = &["delegate", "memory"];
+
+impl DelegationConfig {
+    /// 부모 툴셋을 기준으로 하위 에이전트 툴셋을 정한다. 차단 목록은 설정과 무관하게 뺀다.
+    pub fn child_toolsets(&self, parent: &[String]) -> Vec<String> {
+        let base = self.toolsets.as_deref().unwrap_or(parent);
+        base.iter()
+            .filter(|t| parent.contains(t) && !DELEGATION_BLOCKED_TOOLSETS.contains(&t.as_str()))
+            .cloned()
+            .collect()
+    }
+}
+
+/// 스킬: `SKILL.md` 가 든 디렉터리. 사용자 디렉터리 `~/.kkotge/skills` 는 항상 읽는다.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SkillsConfig {
+    /// 작업 디렉터리의 `.kkotge/skills/` 도 읽을지. 같은 이름이면 프로젝트 스킬이 이긴다.
+    pub load_project: bool,
+    /// 추가로 읽을 스킬 디렉터리 (읽기 전용, 사용자 디렉터리보다 우선순위가 낮다).
+    pub extra_dirs: Vec<std::path::PathBuf>,
+    /// 시스템 프롬프트의 스킬 목록에 넣을 설명 최대 글자 수.
+    pub max_description_chars: usize,
+}
+
+impl Default for SkillsConfig {
+    fn default() -> Self {
+        Self { load_project: true, extra_dirs: Vec::new(), max_description_chars: 200 }
     }
 }
 

@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, docs.
+//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, skills, docs.
 
 use std::process::ExitCode;
 
@@ -9,7 +9,7 @@ use kkotge_providers::auth::{AuthSource, Credential};
 use kkotge_store::Store;
 
 use crate::render::{Style, usage_line};
-use crate::{ConfigCmd, DocsCmd, SessionsCmd};
+use crate::{ConfigCmd, DocsCmd, SessionsCmd, SkillsCmd};
 
 pub fn sessions(store: &Store, action: SessionsCmd) -> Result<()> {
     let st = Style::detect();
@@ -377,4 +377,35 @@ pub async fn mcp_list(home: &Home) -> Result<ExitCode> {
         println!("{}", st.dim(&format!("stdio 서버의 stderr 는 {} 에 남습니다", home.logs_dir().display())));
     }
     Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+pub fn skills(home: &Home, action: SkillsCmd) -> Result<()> {
+    use kkotge_tools::skills;
+    let st = Style::detect();
+    let cfg = Config::load(home)?;
+    let cwd = std::env::current_dir()?;
+    match action {
+        SkillsCmd::List => {
+            let all = skills::discover(home, &cwd, &cfg.skills);
+            if all.is_empty() {
+                println!(
+                    "스킬이 없습니다. {}/<이름>/SKILL.md 를 만들거나 대화 중에 만들어 달라고 하세요",
+                    home.skills_dir().display()
+                );
+            }
+            for s in &all {
+                println!("{} {} {}", st.bold(&s.name), st.dim(&format!("[{}]", s.scope.label())), s.description);
+            }
+            if !cfg.tools.enabled.iter().any(|t| t == "skills") {
+                println!("{}", st.dim("참고: [tools] enabled 에 \"skills\" 가 없어 대화에서는 스킬을 쓰지 않습니다"));
+            }
+        }
+        SkillsCmd::Show { name } => {
+            let s =
+                skills::find(home, &cwd, &cfg.skills, &name).with_context(|| format!("스킬 `{name}` 이 없습니다"))?;
+            println!("{}", st.dim(&s.dir.display().to_string()));
+            println!("{}", std::fs::read_to_string(s.skill_md())?);
+        }
+    }
+    Ok(())
 }
