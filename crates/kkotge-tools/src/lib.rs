@@ -4,9 +4,10 @@
 //! - [`ToolRegistry`]: 켠 도구 목록. 세션 시작 때 한 번 만들고 바꾸지 않는다 (프롬프트 캐시 보존).
 //! - [`ToolContext`]: 실행 중 도구가 쓰는 공유 상태 (작업 디렉터리, 승인 게이트, 취소 토큰 등)
 //! - [`approval`]: 위험 명령 탐지와 승인
-//! - 내장 도구: [`files`], [`terminal`], [`todo`], [`memory`], [`session_search`], [`web`]
+//! - 내장 도구: [`files`], [`terminal`], [`todo`], [`memory`], [`session_search`], [`web`], [`docs`]
 
 pub mod approval;
+pub mod docs;
 pub mod files;
 pub mod memory;
 pub mod session_search;
@@ -134,6 +135,8 @@ impl ToolRegistry {
             Arc::new(session_search::SessionSearch),
             Arc::new(web::WebSearch),
             Arc::new(web::WebFetch),
+            Arc::new(docs::DocSearch),
+            Arc::new(docs::DocIndex),
         ];
         let mut reg = Self::new(max_result_chars);
         for t in all {

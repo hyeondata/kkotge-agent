@@ -15,6 +15,7 @@ kkotge-config = { path = "crates/kkotge-config" }
 kkotge-providers = { path = "crates/kkotge-providers" }
 kkotge-tools = { path = "crates/kkotge-tools" }
 kkotge-web = { path = "crates/kkotge-web" }
+kkotge-docs = { path = "crates/kkotge-docs" }
 kkotge-store = { path = "crates/kkotge-store" }
 kkotge-agent = { path = "crates/kkotge-agent" }
 
@@ -36,6 +37,7 @@ rustyline = "19.0.0"
 scraper = "0.29.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+tantivy = "0.27.0"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }

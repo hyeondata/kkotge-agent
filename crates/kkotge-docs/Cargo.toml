@@ -1,0 +1,23 @@
+[package]
+name = "kkotge-docs"
+description = "kkotge-agent 문서 검색: 지정한 사이트를 크롤링해 tantivy 로 색인하고 검색"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tantivy.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+kkotge-config.workspace = true
+tempfile.workspace = true

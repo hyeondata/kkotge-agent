@@ -56,6 +56,46 @@ enum Command {
     },
     /// 설치와 인증 상태를 점검한다.
     Doctor,
+    /// 문서 크롤 검색: 문서 사이트를 크롤링해 로컬 색인으로 검색한다.
+    Docs {
+        #[command(subcommand)]
+        action: DocsCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DocsCmd {
+    /// 문서 사이트를 등록하고 크롤링한다.
+    Add {
+        /// 출처 이름 (영문·숫자·-·_).
+        name: String,
+        /// 크롤링 시작 URL.
+        url: String,
+        /// 따라갈 경로 접두어 (기본: URL 의 디렉터리).
+        #[arg(long)]
+        prefix: Option<String>,
+        #[arg(long, default_value_t = 300)]
+        max_pages: usize,
+        #[arg(long, default_value_t = 6)]
+        max_depth: usize,
+        /// 등록만 하고 크롤링은 나중에.
+        #[arg(long)]
+        no_crawl: bool,
+    },
+    /// 등록된 출처 목록.
+    List,
+    /// 다시 크롤링 (이름을 생략하면 전부).
+    Update { name: Option<String> },
+    /// 출처와 색인을 지운다.
+    Remove { name: String },
+    /// 색인 검색.
+    Search {
+        query: String,
+        #[arg(short, long)]
+        source: Option<String>,
+        #[arg(short = 'n', long, default_value_t = 10)]
+        limit: usize,
+    },
 }
 
 #[derive(Subcommand)]
@@ -116,6 +156,7 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
     match cli.command {
         Some(Command::Config { action }) => return commands::config(&home, action).map(|_| Default::default()),
         Some(Command::Doctor) => return commands::doctor(&home).await,
+        Some(Command::Docs { action }) => return commands::docs(&home, action).await.map(|_| Default::default()),
         _ => {}
     }
     home.ensure().with_context(|| format!("{} 를 만들 수 없습니다", home.root().display()))?;

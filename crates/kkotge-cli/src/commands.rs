@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor.
+//! 대화 외 하위 명령: sessions, config, doctor, docs.
 
 use std::process::ExitCode;
 
@@ -9,7 +9,7 @@ use kkotge_providers::auth::{AuthSource, Credential};
 use kkotge_store::Store;
 
 use crate::render::{Style, usage_line};
-use crate::{ConfigCmd, SessionsCmd};
+use crate::{ConfigCmd, DocsCmd, SessionsCmd};
 
 pub fn sessions(store: &Store, action: SessionsCmd) -> Result<()> {
     let st = Style::detect();
@@ -174,4 +174,85 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
     );
 
     Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+pub async fn docs(home: &Home, action: DocsCmd) -> Result<()> {
+    use kkotge_docs::{Library, Progress, Source};
+    let lib = Library::new(home.docs_dir());
+    let names: Vec<String> = match action {
+        DocsCmd::List => {
+            println!("{}", kkotge_tools::docs::list_text(&lib).map_err(|e| anyhow::anyhow!(e.0))?);
+            return Ok(());
+        }
+        DocsCmd::Search { query, source, limit } => {
+            let out = kkotge_tools::docs::search_text(&lib, &query, source.as_deref(), limit.clamp(1, 100))
+                .map_err(|e| anyhow::anyhow!(e.0))?;
+            println!("{out}");
+            return Ok(());
+        }
+        DocsCmd::Remove { name } => {
+            lib.remove(&name)?;
+            println!("`{name}` 를 지웠습니다");
+            return Ok(());
+        }
+        DocsCmd::Add { name, url, prefix, max_pages, max_depth, no_crawl } => {
+            let mut src = Source::new(&name, &url)?;
+            src.prefix = prefix;
+            src.max_pages = max_pages.max(1);
+            src.max_depth = max_depth;
+            lib.upsert(src)?;
+            println!("`{name}` 등록: {url}");
+            if no_crawl {
+                return Ok(());
+            }
+            vec![name]
+        }
+        DocsCmd::Update { name: Some(n) } => vec![n],
+        DocsCmd::Update { name: None } => lib.sources()?.into_iter().map(|s| s.name).collect(),
+    };
+    if names.is_empty() {
+        println!("등록된 문서 출처가 없습니다 (kkotge docs add <이름> <URL>)");
+        return Ok(());
+    }
+
+    let cfg = Config::load(home)?;
+    let secrets = Secrets::load(&home.env_path()).unwrap_or_else(|_| Secrets::from_map(Default::default()));
+    let env = kkotge_tools::web::WebEnv::new(cfg.web.clone(), secrets);
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let on_ctrl_c = cancel.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            on_ctrl_c.cancel();
+        }
+    });
+    let st = Style::detect();
+    let mut failed = false;
+    for name in names {
+        println!("{} 크롤링 중...", st.dim(&name));
+        let progress = |p: Progress| match p {
+            Progress::Fetched { url, done, queued } => eprintln!("  [{done}, 대기 {queued}] {url}"),
+            Progress::Failed { url, error } => eprintln!("  {} {url}: {error}", st.red("✗")),
+        };
+        match lib.update(&env, &name, &cancel, kkotge_tools::docs::CRAWL_DELAY, &progress).await {
+            Ok(r) => println!(
+                "{} {name}: {}개 페이지 색인 (실패 {}, robots.txt 로 건너뜀 {}{})",
+                st.green("✓"),
+                r.pages.len(),
+                r.failed,
+                r.skipped_by_robots,
+                if r.cancelled { ", 중단되어 일부만" } else { "" }
+            ),
+            Err(e) => {
+                failed = true;
+                println!("{} {e}", st.red("✗"));
+            }
+        }
+        if cancel.is_cancelled() {
+            break;
+        }
+    }
+    if failed {
+        bail!("일부 출처를 크롤링하지 못했습니다");
+    }
+    Ok(())
 }

@@ -1,6 +1,6 @@
 [package]
 name = "kkotge-tools"
-description = "kkotge-agent 도구: 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹"
+description = "kkotge-agent 도구: 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서 검색"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 kkotge-config.workspace = true
 kkotge-core.workspace = true
+kkotge-docs.workspace = true
 kkotge-store.workspace = true
 kkotge-web.workspace = true
 async-trait.workspace = true
@@ -19,6 +20,7 @@ serde_json.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true

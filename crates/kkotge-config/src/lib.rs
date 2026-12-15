@@ -93,7 +93,9 @@ pub struct ToolsConfig {
 impl Default for ToolsConfig {
     fn default() -> Self {
         Self {
-            enabled: ["files", "terminal", "todo", "memory", "session_search", "web"].map(String::from).to_vec(),
+            enabled: ["files", "terminal", "todo", "memory", "session_search", "web", "docs"]
+                .map(String::from)
+                .to_vec(),
             terminal_timeout_secs: 180,
             max_result_chars: 100_000,
         }

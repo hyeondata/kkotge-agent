@@ -15,7 +15,8 @@
 - **장기 메모리**: `MEMORY.md` / `USER.md` 에 모델이 스스로 기록
 - **프로젝트 지침 자동 로드**: `AGENTS.md`, `CLAUDE.md`, `.kkotge.md`
 - **위험 명령 승인**: `rm -rf`, `sudo`, `git push -f` 등은 실행 전에 물어봄
-- **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(Tavily · Brave · SearXNG)
+- **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(키 없이 쓰는 내장 메타검색 + Tavily · Brave · SearXNG)
+- **문서 크롤 검색**: 라이브러리 문서·사내 위키를 크롤링해 로컬 tantivy 색인으로 검색 (`doc_search`, `kkotge docs`), 한국어 부분 일치 지원
 - **순수 Rust**: 단일 실행 파일, Node.js·Python 런타임 불필요
 
 ## 설치
@@ -62,6 +63,7 @@ kkotge
 | `kkotge sessions list\|show\|search\|delete` | 세션 관리 |
 | `kkotge config path\|show\|init` | 설정 |
 | `kkotge doctor` | 설치·인증 점검 |
+| `kkotge docs add\|list\|update\|remove\|search` | 문서 크롤 검색 (아래 참고) |
 
 REPL 안에서: `/help` `/new` `/model [프로바이더:]모델` `/tools` `/history` `/resume` `/compress` `/usage` `/yolo` `/quit`.
 줄 끝에 `\` 를 붙이면 여러 줄 입력, 실행 중 `Ctrl+C` 는 현재 턴만 중단합니다.
@@ -86,19 +88,37 @@ mode = "manual"   # manual | auto | deny
 threshold = 0.5
 
 [web]
-search_backend = "auto"   # auto | tavily | brave | searxng
+search_backend = "auto"   # auto | tavily | brave | searxng | builtin
 # searxng_url = "http://localhost:8888"
+builtin_engines = ["duckduckgo", "bing", "wikipedia"]
 ```
 
-웹 검색은 다음 중 하나가 있어야 동작합니다 (`web_fetch` 는 설정 없이 동작):
+웹 검색은 설정 없이 **내장 메타검색**으로 동작합니다. DuckDuckGo·Bing 결과 페이지와 Wikipedia API 를 동시에 조회해 순위를 합칩니다(RRF). API 키가 있으면 `auto` 가 그것을 먼저 쓰고, API 가 실패하면 내장 검색으로 다시 시도합니다(`builtin_fallback`).
 
 | 백엔드 | 설정 |
 |---|---|
+| 내장 메타검색 (기본, 무료) | 없음. `[web] builtin_engines` 로 엔진 선택 |
 | Tavily | `TAVILY_API_KEY` |
 | Brave Search | `BRAVE_SEARCH_API_KEY` |
 | SearXNG (자체 호스팅, 무료) | `[web] searxng_url`, 인스턴스에서 JSON 형식 허용 |
 
 전체 키는 `kkotge config init` 으로 만든 파일의 주석을 보세요.
+
+### 문서 크롤 검색
+
+자주 보는 문서 사이트를 미리 크롤링해 두면, 인터넷 검색 없이 로컬 색인에서 바로 찾습니다.
+
+```bash
+kkotge docs add rustbook https://doc.rust-lang.org/book/ --max-pages 300
+```
+
+```bash
+kkotge docs search "lifetimes" -s rustbook
+```
+
+- 시작 URL 의 디렉터리 아래(`--prefix` 로 변경)만 따라가고, robots.txt 와 `Crawl-delay` 를 지킵니다.
+- 색인은 `~/.kkotge/docs/` 에 있고, 대화 중에는 모델이 `doc_search` 로 검색하고 `doc_index` 로 출처를 추가·갱신합니다.
+- 다시 크롤링하면 그 출처의 문서를 통째로 바꿉니다. 한 페이지도 못 가져오면 기존 색인을 그대로 둡니다.
 
 ### 알아 둘 점
 
@@ -109,6 +129,7 @@ search_backend = "auto"   # auto | tavily | brave | searxng
   ```
 - **승인 규칙은 보안 경계가 아닙니다.** 위험 명령 감지는 정규식 기반이라 우회될 수 있습니다. 신뢰할 수 없는 저장소나 입력을 다룰 때는 컨테이너·VM 안에서 실행하세요.
 - terminal 도구가 실행하는 자식 프로세스에서는 API 키 환경변수를 지웁니다.
+- 내장 메타검색은 검색 엔진의 결과 페이지를 읽는 방식이라 **페이지 구조가 바뀌거나 봇 확인이 뜨면 일부 엔진이 실패**할 수 있습니다(실패한 엔진은 결과 끝에 "참고" 로 표시). 안정성이 중요하면 Tavily·Brave 키나 자체 SearXNG 를 쓰세요.
 - `web_fetch` 는 기본적으로 localhost·사설망 주소를 막습니다. 내부 문서를 읽어야 하면 `[web] allow_private_hosts = true`. 단 **클라우드 메타데이터 주소**(169.254.0.0/16, `metadata.google.internal` 등)는 자격 증명이 새어 나갈 수 있어 어떤 설정으로도 열리지 않습니다.
 
 ## 구조
@@ -119,7 +140,9 @@ crates/
 ├── kkotge-config     홈 디렉터리, config.toml, .env, 프로바이더 프리셋
 ├── kkotge-providers  Anthropic / OpenAI 호환 스트리밍 클라이언트 (SSE)
 ├── kkotge-store      SQLite 세션 저장소 + FTS5
-├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색
+├── kkotge-web        웹 가져오기(SSRF 방지), HTML→텍스트, 검색 백엔드·내장 메타검색
+├── kkotge-docs       문서 크롤러(robots.txt) + tantivy 색인
+├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서
 ├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립
 └── kkotge-cli        `kkotge` 실행 파일 (REPL)
 ```
@@ -138,7 +161,7 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구)가 끝났습니다. 다음 후보:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색)가 끝났습니다. 다음 후보:
 
 - MCP 클라이언트
 - 서브에이전트 위임, 스킬

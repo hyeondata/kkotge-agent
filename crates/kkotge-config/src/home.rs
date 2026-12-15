@@ -63,6 +63,10 @@ impl Home {
     pub fn spillover_dir(&self) -> PathBuf {
         self.root.join("spillover")
     }
+    /// 문서 크롤 검색: sources.json 과 tantivy 색인.
+    pub fn docs_dir(&self) -> PathBuf {
+        self.root.join("docs")
+    }
     pub fn history_path(&self) -> PathBuf {
         self.root.join("history")
     }

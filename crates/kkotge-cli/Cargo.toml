@@ -17,6 +17,7 @@ clap.workspace = true
 kkotge-agent.workspace = true
 kkotge-config.workspace = true
 kkotge-core.workspace = true
+kkotge-docs.workspace = true
 kkotge-providers.workspace = true
 kkotge-store.workspace = true
 kkotge-tools.workspace = true

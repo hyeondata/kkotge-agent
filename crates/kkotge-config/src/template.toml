@@ -29,7 +29,7 @@ stream_idle_timeout_secs = 300
 max_retries = 4
 
 [tools]
-enabled = ["files", "terminal", "todo", "memory", "session_search", "web"]
+enabled = ["files", "terminal", "todo", "memory", "session_search", "web", "docs"]
 terminal_timeout_secs = 180
 max_result_chars = 100000
 
