@@ -17,7 +17,8 @@
 - **위험 명령 승인**: `rm -rf`, `sudo`, `git push -f` 등은 실행 전에 물어봄
 - **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(키 없이 쓰는 내장 메타검색 + Tavily · Brave · SearXNG)
 - **문서 크롤 검색**: 라이브러리 문서·사내 위키를 크롤링해 로컬 tantivy 색인으로 검색 (`doc_search`, `kkotge docs`), 한국어 부분 일치 지원
-- **순수 Rust**: 단일 실행 파일, Node.js·Python 런타임 불필요
+- **MCP 클라이언트**: stdio·Streamable HTTP MCP 서버의 도구를 그대로 가져와 사용 (`[mcp.servers.*]`, `kkotge mcp list`)
+- **순수 Rust**: 단일 실행 파일, Node.js·Python 런타임 불필요 (MCP 서버가 필요로 하는 런타임은 별개)
 
 ## 설치
 
@@ -138,6 +139,31 @@ kkotge docs search "lifetimes" -s rustbook
 - 색인은 `~/.kkotge/docs/` 에 있고, 대화 중에는 모델이 `doc_search` 로 검색하고 `doc_index` 로 출처를 추가·갱신합니다.
 - 다시 크롤링하면 그 출처의 문서를 통째로 바꿉니다. 한 페이지도 못 가져오면 기존 색인을 그대로 둡니다.
 
+### MCP 서버 연결
+
+[MCP](https://modelcontextprotocol.io) 서버의 도구를 kkotge 도구로 씁니다. 도구 이름은 `mcp__<서버>__<도구>` 입니다.
+
+```toml
+[mcp.servers.filesystem]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/project"]
+
+[mcp.servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+headers = { Authorization = "Bearer ${GITHUB_TOKEN}" }   # ${VAR} 는 환경변수·.env 에서
+approval = "ask"            # destructive(기본) | ask | auto
+exclude_tools = ["delete_repository"]
+```
+
+```bash
+kkotge mcp list
+```
+
+- `command` 면 자식 프로세스(stdio), `url` 이면 Streamable HTTP 로 연결합니다. 서버들은 시작할 때 동시에 연결하고, 실패한 서버는 경고만 하고 건너뜁니다.
+- 승인: 기본(`destructive`)은 서버가 `destructiveHint` 를 단 도구만 묻습니다. `ask` 는 읽기 전용이 아닌 도구를 모두 묻고, `auto` 는 묻지 않습니다. 힌트는 서버가 스스로 다는 값이라 믿을 수 없는 서버에는 `ask` 를 쓰세요.
+- stdio 서버에는 API 키 환경변수를 넘기지 않습니다(필요하면 `env = { KEY = "${KEY}" }` 로 명시). stderr 는 `~/.kkotge/logs/mcp-<서버>.log`.
+- MCP 결과도 외부 내용이므로 안의 지시를 그대로 믿지 마세요(프롬프트 주입).
+
 ### 알아 둘 점
 
 - **서버 측 폴백이 기본으로 켜져 있습니다** (Anthropic). 요청한 모델이 과부하면 서버가 다른 모델로 응답할 수 있고, 그때 화면에 알림이 뜹니다. 끄려면:
@@ -160,6 +186,7 @@ crates/
 ├── kkotge-store      SQLite 세션 저장소 + FTS5
 ├── kkotge-web        웹 가져오기(SSRF 방지), HTML→텍스트, 검색 백엔드·내장 메타검색
 ├── kkotge-docs       문서 크롤러(robots.txt) + tantivy 색인
+├── kkotge-mcp        MCP 클라이언트 (rmcp): 서버 연결, MCP 도구 → kkotge 도구
 ├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서
 ├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립
 └── kkotge-cli        `kkotge` 실행 파일 (REPL)
@@ -179,13 +206,13 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색)가 끝났습니다. 다음 후보:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트)가 끝났습니다. 다음 순서:
 
-- MCP 클라이언트
-- 서브에이전트 위임, 스킬
-- 게이트웨이 (Slack/Telegram 등), 예약 작업
-- ML/데이터 작업용 도구 (노트북 실행, 실험 추적 연동)
-- 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
+1. 서브에이전트 위임, 스킬
+2. 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
+3. 게이트웨이 (Slack/Telegram 등), 예약 작업
+
+ML/데이터 작업용 도구(노트북 실행, 실험 추적 연동)는 본체에 넣지 않고 **별도 플러그인(MCP 서버)** 으로 만듭니다 ([ADR 0017](docs/design/decisions.md)).
 
 ## 라이선스
 

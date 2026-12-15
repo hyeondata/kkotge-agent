@@ -16,6 +16,7 @@ kkotge-providers = { path = "crates/kkotge-providers" }
 kkotge-tools = { path = "crates/kkotge-tools" }
 kkotge-web = { path = "crates/kkotge-web" }
 kkotge-docs = { path = "crates/kkotge-docs" }
+kkotge-mcp = { path = "crates/kkotge-mcp" }
 kkotge-store = { path = "crates/kkotge-store" }
 kkotge-agent = { path = "crates/kkotge-agent" }
 
@@ -31,6 +32,7 @@ futures = "0.3.34"
 html2text = "0.17.4"
 ignore = "0.4.35"
 regex = "1.13.2"
+rmcp = { version = "3.14.0", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest", "reqwest"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "stream", "rustls", "http2", "system-proxy"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustyline = "19.0.0"

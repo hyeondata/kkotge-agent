@@ -63,6 +63,10 @@ impl Home {
     pub fn spillover_dir(&self) -> PathBuf {
         self.root.join("spillover")
     }
+    /// MCP 서버 stderr 등 로그.
+    pub fn logs_dir(&self) -> PathBuf {
+        self.root.join("logs")
+    }
     /// 구독 로그인 토큰 (`codex.json` 등, 권한 0600).
     pub fn auth_dir(&self) -> PathBuf {
         self.root.join("auth")

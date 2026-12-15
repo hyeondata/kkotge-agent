@@ -29,7 +29,7 @@ stream_idle_timeout_secs = 300
 max_retries = 4
 
 [tools]
-enabled = ["files", "terminal", "todo", "memory", "session_search", "web", "docs"]
+enabled = ["files", "terminal", "todo", "memory", "session_search", "web", "docs", "mcp"]
 terminal_timeout_secs = 180
 max_result_chars = 100000
 
@@ -70,3 +70,19 @@ fetch_timeout_secs = 30
 fetch_max_bytes = 5000000
 fetch_max_chars = 40000
 allow_private_hosts = false     # true 면 localhost·사설망 주소도 가져올 수 있음 (클라우드 메타데이터 주소는 항상 차단)
+
+[mcp]
+startup_timeout_secs = 30
+call_timeout_secs = 120
+
+# MCP 서버. 도구 이름은 mcp__<서버>__<도구> 로 등록됩니다. 값의 ${이름} 은 환경변수·.env 로 바뀝니다.
+#
+# [mcp.servers.filesystem]               # stdio: 자식 프로세스로 실행
+# command = "npx"
+# args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/project"]
+#
+# [mcp.servers.github]                   # Streamable HTTP
+# url = "https://api.githubcopilot.com/mcp/"
+# headers = { Authorization = "Bearer ${GITHUB_TOKEN}" }
+# approval = "ask"                       # destructive(기본) | ask | auto
+# exclude_tools = ["delete_repository"]

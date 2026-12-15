@@ -19,6 +19,8 @@ pub struct Runtime {
     pub secrets: Secrets,
     pub store: Option<Store>,
     pub approver: Arc<dyn Approver>,
+    /// 연결된 MCP 서버들 ([`kkotge_mcp::McpHub::connect`]). 없으면 `Arc::default()`.
+    pub mcp: Arc<kkotge_mcp::McpHub>,
 }
 
 impl Runtime {
@@ -43,7 +45,7 @@ impl Runtime {
         Ok(Agent {
             provider,
             model: model.to_string(),
-            tools: Arc::new(ToolRegistry::builtin(&self.cfg.tools.enabled, self.cfg.tools.max_result_chars)),
+            tools: Arc::new(self.registry()),
             settings: AgentSettings {
                 max_iterations: self.cfg.agent.max_iterations,
                 max_parallel_tools: self.cfg.agent.max_parallel_tools,
@@ -54,6 +56,19 @@ impl Runtime {
             },
             store: self.store.clone(),
         })
+    }
+
+    /// 내장 도구 + (툴셋 `mcp` 가 켜져 있으면) MCP 도구. 이름이 겹치면 내장 도구가 이긴다.
+    pub fn registry(&self) -> ToolRegistry {
+        let mut reg = ToolRegistry::builtin(&self.cfg.tools.enabled, self.cfg.tools.max_result_chars);
+        if self.cfg.tools.enabled.iter().any(|t| t == "mcp") {
+            for tool in self.mcp.tools() {
+                if !reg.register(tool.clone()) {
+                    tracing::warn!(tool = %tool.spec().name, "MCP 도구 이름이 겹쳐 건너뜀");
+                }
+            }
+        }
+        reg
     }
 
     fn tool_context(&self, session_id: &str, cwd: PathBuf) -> Result<ToolContext, AgentError> {

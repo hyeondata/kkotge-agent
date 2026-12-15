@@ -66,11 +66,22 @@ enum Command {
     },
     /// 저장된 구독 로그인 토큰을 지운다.
     Logout { service: LoginService },
+    /// MCP 서버 연결 확인.
+    Mcp {
+        #[command(subcommand)]
+        action: McpCmd,
+    },
     /// 문서 크롤 검색: 문서 사이트를 크롤링해 로컬 색인으로 검색한다.
     Docs {
         #[command(subcommand)]
         action: DocsCmd,
     },
+}
+
+#[derive(Subcommand)]
+pub enum McpCmd {
+    /// 설정한 서버에 연결해 상태와 도구 목록을 보여 준다.
+    List,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -178,6 +189,7 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
         Some(Command::Logout { service: LoginService::Codex }) => {
             return commands::logout_codex(&home).map(|_| Default::default());
         }
+        Some(Command::Mcp { action: McpCmd::List }) => return commands::mcp_list(&home).await,
         Some(Command::Docs { action }) => return commands::docs(&home, action).await.map(|_| Default::default()),
         _ => {}
     }
@@ -201,8 +213,9 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
         None => cfg.model.name.clone(),
     };
     let secrets = Secrets::load(&home.env_path()).context(".env 를 읽을 수 없습니다")?;
+    let mcp = Arc::new(commands::connect_mcp(&cfg, &home, &secrets).await);
     let runtime =
-        Runtime { cfg, home, secrets, store: Some(store), approver: Arc::new(approver::TerminalApprover::new()) };
+        Runtime { cfg, home, secrets, store: Some(store), approver: Arc::new(approver::TerminalApprover::new()), mcp };
     let opts = Options { provider, model, show_reasoning: cli.show_reasoning };
 
     if let Some(q) = cli.query {

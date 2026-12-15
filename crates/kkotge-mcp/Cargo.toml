@@ -1,0 +1,23 @@
+[package]
+name = "kkotge-mcp"
+description = "kkotge-agent MCP 클라이언트: stdio·Streamable HTTP 서버의 도구를 kkotge 도구로 등록"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-config.workspace = true
+kkotge-core.workspace = true
+kkotge-tools.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+rmcp.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile.workspace = true

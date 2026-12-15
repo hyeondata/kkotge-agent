@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor, login/logout, docs.
+//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, docs.
 
 use std::process::ExitCode;
 
@@ -320,4 +320,61 @@ pub fn logout_codex(home: &Home) -> Result<()> {
         Err(e) => return Err(e).with_context(|| format!("{} 를 지울 수 없습니다", path.display())),
     }
     Ok(())
+}
+
+/// 툴셋 `mcp` 가 켜져 있고 서버가 있으면 연결한다. 실패한 서버는 경고만 하고 계속한다.
+pub async fn connect_mcp(cfg: &Config, home: &Home, secrets: &Secrets) -> kkotge_mcp::McpHub {
+    let enabled = cfg.tools.enabled.iter().any(|t| t == "mcp");
+    if !enabled || cfg.mcp.servers.values().all(|s| !s.enabled) {
+        return Default::default();
+    }
+    let hub = kkotge_mcp::McpHub::connect(&cfg.mcp, secrets, Some(&home.logs_dir())).await;
+    let st = Style::detect();
+    for r in hub.reports() {
+        if let kkotge_mcp::ServerStatus::Failed(e) = &r.status {
+            eprintln!("{} MCP 서버 `{}` 연결 실패: {e} {}", st.red("!"), r.name, st.dim("(kkotge mcp list)"));
+        }
+    }
+    hub
+}
+
+pub async fn mcp_list(home: &Home) -> Result<ExitCode> {
+    use kkotge_mcp::ServerStatus;
+    let st = Style::detect();
+    let cfg = Config::load(home)?;
+    if cfg.mcp.servers.is_empty() {
+        println!("설정된 MCP 서버가 없습니다. {} 에 [mcp.servers.<이름>] 을 추가하세요", home.config_path().display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !cfg.tools.enabled.iter().any(|t| t == "mcp") {
+        println!("{}", st.dim("참고: [tools] enabled 에 \"mcp\" 가 없어 대화에서는 MCP 도구를 쓰지 않습니다"));
+    }
+    let secrets = Secrets::load(&home.env_path()).unwrap_or_else(|_| Secrets::from_map(Default::default()));
+    let hub = kkotge_mcp::McpHub::connect(&cfg.mcp, &secrets, Some(&home.logs_dir())).await;
+    let mut failed = false;
+    for r in hub.reports() {
+        match &r.status {
+            ServerStatus::Connected { server, tools } => {
+                println!(
+                    "{} {} {} {}",
+                    st.green("✓"),
+                    st.bold(&r.name),
+                    st.dim(&r.transport),
+                    st.dim(&format!("({server}, 도구 {tools}개)"))
+                );
+                for t in &r.tool_names {
+                    println!("    {}", kkotge_mcp::wire_name(&r.name, t));
+                }
+            }
+            ServerStatus::Failed(e) => {
+                failed = true;
+                println!("{} {} {} {e}", st.red("✗"), st.bold(&r.name), st.dim(&r.transport));
+            }
+            ServerStatus::Disabled => println!("- {} {}", r.name, st.dim("(enabled = false)")),
+        }
+    }
+    if failed {
+        println!("{}", st.dim(&format!("stdio 서버의 stderr 는 {} 에 남습니다", home.logs_dir().display())));
+    }
+    Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }

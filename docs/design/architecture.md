@@ -1,6 +1,6 @@
 # kkotge-agent 아키텍처 (구현 기준)
 
-> 최종 갱신: 2026-12-15 (웹 도구 추가) · 대상 버전: 0.1.0
+> 최종 갱신: 2026-12-15 (MCP 클라이언트 추가) · 대상 버전: 0.1.0
 >
 > 이 문서는 **지금 코드가 실제로 어떻게 생겼는지** 를 적는다. 최초 계획은 [hermes-port-design.md](hermes-port-design.md),
 > 왜 그렇게 정했는지는 [decisions.md](decisions.md) 에 있다. 구조가 바뀌면 이 문서를 같이 고친다.
@@ -41,6 +41,7 @@
 | `kkotge-store` | 세션·메시지 영속화, 전문 검색 | `Store`, `SessionMeta`, `SearchHit` |
 | `kkotge-web` | 안전한 웹 가져오기, HTML→텍스트·링크 추출, 검색 백엔드(API 3종 + 내장 메타검색) | `WebEnv`, `Fetched`, `fetch`, `search`, `Engine` |
 | `kkotge-docs` | 문서 사이트 크롤러, robots.txt, tantivy 색인, 출처 목록 | `Library`, `Source`, `DocIndex`, `Robots`, `crawl` |
+| `kkotge-mcp` | MCP 서버 연결(stdio·Streamable HTTP), MCP 도구를 `Tool` 로 감싸기, 결과 변환 | `McpHub`, `McpTool`, `ServerReport` |
 | `kkotge-tools` | 도구 레지스트리, 실행·검증·결과 자르기, 승인 게이트, 내장 도구 | `Tool` 트레이트, `ToolRegistry`, `ToolContext`, `ApprovalGate` |
 | `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개 | `Agent`, `Session`, `Runtime`, `TurnOutcome` |
 | `kkotge-cli` | `kkotge` 실행 파일: REPL, 렌더링, 터미널 승인자, 하위 명령 | — |
@@ -158,6 +159,17 @@ run_turn(input)
 - 갱신은 출처 단위로 지우고 다시 넣은 뒤 한 번 커밋(원자적). 크롤링 결과가 0페이지면 기존 색인을 지킨다. 다른 프로세스가 쓰는 중이면 `Busy` 오류.
 - 스니펫: tantivy `SnippetGenerator`(240자), 단어가 안 맞고 n-gram 만 맞으면 본문 앞부분.
 
+### 7.3 MCP 클라이언트 (`kkotge-mcp`, 툴셋 `mcp`)
+
+- 공식 Rust SDK `rmcp`(client, child-process, streamable-http-reqwest 기능만). `McpHub::connect` 가 `[mcp.servers.*]` 를 동시에 연결하고(서버별 `startup_timeout_secs`, 기본 30초), 서버마다 `ServerReport`(연결됨·실패·꺼짐)를 남긴다. 실패는 치명적이지 않다.
+- 연결은 CLI 가 `Runtime` 을 만들 때 한 번 한다. `Runtime::registry()` 가 내장 도구 뒤에 MCP 도구를 붙이고, 이름이 겹치면 내장 도구가 이긴다.
+- 이름: `mcp__<서버>__<도구>`, `[A-Za-z0-9_-]` 밖의 글자는 `_`, 64자를 넘으면 잘라서 FNV 해시를 붙인다. `include_tools`/`exclude_tools` 로 거른다.
+- 스키마: 서버의 `inputSchema` 를 그대로 쓰고 `type` 이 없으면 `object` 를 채운다. 설명 앞에 "[MCP 서버 `이름`]" 를 붙인다.
+- 읽기 전용(병렬 실행 대상)은 `readOnlyHint == true` 일 때만. 승인은 서버별 `approval`: `destructive`(기본, `destructiveHint == true` 만 묻기), `ask`(읽기 전용이 아니면 묻기), `auto`.
+- 호출: 취소 토큰과 `call_timeout_secs`(기본 120초, 서버별 `timeout_secs`) 적용. 결과는 text 를 이어 붙이고, 이미지·오디오는 자리표시, resource 는 text 또는 URI, `structuredContent` 만 있으면 JSON, `isError` 면 도구 오류.
+- stdio 자식 프로세스: `SCRUBBED_ENV`(API 키) 를 지운 환경 + 설정의 `env`, stderr 는 `logs/mcp-<서버>.log`. command·args·env·cwd·url·headers 의 `${VAR}` 는 환경변수·`.env` 로 채운다. HTTP 의 `Authorization: Bearer …` 는 rmcp 의 auth 헤더로 넘긴다.
+- 지원하지 않는 것(지금): MCP OAuth 로그인, resources·prompts·sampling, 서버가 보내는 `tools/list_changed` 반영(다시 시작해야 함).
+
 ## 8. 저장소 (`kkotge-store`)
 
 `~/.kkotge/state.db` — SQLite WAL, busy_timeout 5초, 외래 키.
@@ -175,12 +187,13 @@ state.db         세션 저장소
 spillover/       잘린 도구 결과 원문
 auth/            구독 로그인 토큰 (codex.json, 0600)
 docs/            문서 크롤 검색: sources.json, index/ (tantivy)
+logs/            MCP stdio 서버 stderr (mcp-<서버>.log)
 history          REPL 입력 기록
 ```
 
-비밀값(환경변수 또는 `.env`): `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`. 모두 terminal 자식 프로세스 환경에서 지운다.
+비밀값(환경변수 또는 `.env`): `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`. 모두 terminal·MCP stdio 자식 프로세스 환경에서 지운다.
 
 ## 10. 품질 관리
 
-- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더).
+- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
 - CI(`.github/workflows/ci.yml`): rustfmt, clippy `-D warnings`, 테스트(ubuntu, macOS), MSRV 1.95 check, 릴리스 빌드 아티팩트.

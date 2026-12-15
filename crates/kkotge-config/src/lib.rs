@@ -42,6 +42,7 @@ pub struct Config {
     pub context: ContextConfig,
     pub memory: MemoryConfig,
     pub web: WebConfig,
+    pub mcp: McpConfig,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -93,7 +94,7 @@ pub struct ToolsConfig {
 impl Default for ToolsConfig {
     fn default() -> Self {
         Self {
-            enabled: ["files", "terminal", "todo", "memory", "session_search", "web", "docs"]
+            enabled: ["files", "terminal", "todo", "memory", "session_search", "web", "docs", "mcp"]
                 .map(String::from)
                 .to_vec(),
             terminal_timeout_secs: 180,
@@ -222,6 +223,74 @@ impl Default for WebConfig {
             builtin_engine_timeout_secs: 10,
             builtin_fallback: true,
             allow_private_hosts: false,
+        }
+    }
+}
+
+/// MCP 서버 연결 (`[mcp]`, `[mcp.servers.<이름>]`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpConfig {
+    /// 서버 하나가 연결·초기화·도구 목록까지 끝내야 하는 시간.
+    pub startup_timeout_secs: u64,
+    /// 도구 호출 하나의 기본 시간 제한.
+    pub call_timeout_secs: u64,
+    pub servers: BTreeMap<String, McpServerConfig>,
+}
+
+impl Default for McpConfig {
+    fn default() -> Self {
+        Self { startup_timeout_secs: 30, call_timeout_secs: 120, servers: BTreeMap::new() }
+    }
+}
+
+/// MCP 도구 호출 전 승인.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum McpApproval {
+    /// 서버가 파괴적(`destructiveHint: true`)이라고 표시한 도구만 묻는다.
+    #[default]
+    Destructive,
+    /// 읽기 전용(`readOnlyHint: true`)이 아닌 도구는 모두 묻는다.
+    Ask,
+    /// 묻지 않는다.
+    Auto,
+}
+
+/// MCP 서버 하나. `command`(stdio 자식 프로세스) 또는 `url`(Streamable HTTP) 중 하나.
+/// `env`, `headers`, `args` 의 값에 `${이름}` 을 쓰면 환경변수·`.env` 값으로 바꾼다.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpServerConfig {
+    pub enabled: bool,
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub cwd: Option<String>,
+    pub url: Option<String>,
+    pub headers: BTreeMap<String, String>,
+    /// 비어 있지 않으면 이 도구들만 쓴다.
+    pub include_tools: Vec<String>,
+    pub exclude_tools: Vec<String>,
+    pub approval: McpApproval,
+    /// 이 서버의 도구 호출 시간 제한 (없으면 `[mcp] call_timeout_secs`).
+    pub timeout_secs: Option<u64>,
+}
+
+impl Default for McpServerConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            command: None,
+            args: Vec::new(),
+            env: BTreeMap::new(),
+            cwd: None,
+            url: None,
+            headers: BTreeMap::new(),
+            include_tools: Vec::new(),
+            exclude_tools: Vec::new(),
+            approval: McpApproval::Destructive,
+            timeout_secs: None,
         }
     }
 }

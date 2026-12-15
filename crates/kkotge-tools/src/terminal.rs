@@ -19,8 +19,8 @@ const MAX_OUTPUT_CHARS: usize = 50_000;
 /// 메모리에 들고 있을 출력의 앞/뒤 크기.
 const KEEP_BYTES: usize = 512 * 1024;
 
-/// 자식 프로세스에 넘기지 않을 환경변수 (모델 API 키).
-const SCRUBBED_ENV: &[&str] = &[
+/// 자식 프로세스(터미널 명령, MCP 서버)에 넘기지 않는 비밀 환경변수.
+pub const SCRUBBED_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "OPENAI_API_KEY",
