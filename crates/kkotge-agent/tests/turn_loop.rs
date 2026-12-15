@@ -217,7 +217,11 @@ async fn budget_exhaustion_stops_the_loop() {
     let steps: Vec<Step> = (0..5)
         .map(|i| {
             reply(
-                calls(vec![(Box::leak(format!("c{i}").into_boxed_str()), "todo_list", serde_json::json!({"todos": []}))]),
+                calls(vec![(
+                    Box::leak(format!("c{i}").into_boxed_str()),
+                    "todo_list",
+                    serde_json::json!({"todos": []}),
+                )]),
                 StopReason::ToolUse,
             )
         })

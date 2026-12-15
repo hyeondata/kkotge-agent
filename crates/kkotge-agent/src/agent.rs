@@ -139,7 +139,10 @@ impl Agent {
                 return Ok(TurnOutcome::Refused);
             }
             if resp.model != self.model {
-                emit(events, AgentEvent::Notice(format!("이번 응답은 {} 모델이 처리했습니다 (서버 측 폴백)", resp.model)));
+                emit(
+                    events,
+                    AgentEvent::Notice(format!("이번 응답은 {} 모델이 처리했습니다 (서버 측 폴백)", resp.model)),
+                );
             }
 
             let calls = resp.message.tool_calls().to_vec();
@@ -251,7 +254,9 @@ impl Agent {
 
     async fn run_one(&self, call: &ToolCall, cx: &ToolContext, events: &EventTx) -> ToolOutcome {
         if cx.cancel.is_cancelled() {
-            return ToolOutcome { content: "사용자가 중단해 실행하지 않았습니다".into(), is_error: true };
+            return ToolOutcome {
+                content: "사용자가 중단해 실행하지 않았습니다".into(), is_error: true
+            };
         }
         emit(
             events,
@@ -286,9 +291,14 @@ impl Agent {
             return Ok(false);
         }
         let before = session.conversation.estimate_tokens();
-        let Some(result) =
-            compress::compress(self.provider.as_ref(), &self.model, &session.conversation, c.keep_recent_messages, cancel)
-                .await
+        let Some(result) = compress::compress(
+            self.provider.as_ref(),
+            &self.model,
+            &session.conversation,
+            c.keep_recent_messages,
+            cancel,
+        )
+        .await
         else {
             return Ok(false);
         };
@@ -326,10 +336,12 @@ impl Agent {
         let rewrite = session.needs_rewrite;
         let start = session.persisted;
         let title = (!session.titled)
-            .then(|| messages.iter().find_map(|m| match m {
-                Message::User { content } => Some(title_from(content)),
-                _ => None,
-            }))
+            .then(|| {
+                messages.iter().find_map(|m| match m {
+                    Message::User { content } => Some(title_from(content)),
+                    _ => None,
+                })
+            })
             .flatten();
         tokio::task::spawn_blocking(move || -> Result<(), StoreError> {
             if rewrite {

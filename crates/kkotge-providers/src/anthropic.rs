@@ -53,16 +53,10 @@ pub fn build_request(cfg: &ProviderConfig, req: &ModelRequest<'_>) -> (Value, Ve
 
     let mut body = Map::new();
     body.insert("model".into(), json!(req.model));
-    body.insert(
-        "max_tokens".into(),
-        json!(req.max_tokens.or(cfg.default_max_tokens).unwrap_or(DEFAULT_MAX_TOKENS)),
-    );
+    body.insert("max_tokens".into(), json!(req.max_tokens.or(cfg.default_max_tokens).unwrap_or(DEFAULT_MAX_TOKENS)));
     body.insert("stream".into(), json!(true));
     if !req.system.is_empty() {
-        body.insert(
-            "system".into(),
-            json!([{"type": "text", "text": req.system, "cache_control": cache.clone()}]),
-        );
+        body.insert("system".into(), json!([{"type": "text", "text": req.system, "cache_control": cache.clone()}]));
     }
     body.insert("messages".into(), Value::Array(convert_messages(req.messages)));
     if !req.tools.is_empty() {
@@ -182,8 +176,8 @@ impl Accumulator {
         if ev.data.is_empty() {
             return Ok(Flow::Continue);
         }
-        let v: Value = serde_json::from_str(&ev.data)
-            .map_err(|e| ProviderError::Decode(format!("{e}: {}", ev.data)))?;
+        let v: Value =
+            serde_json::from_str(&ev.data).map_err(|e| ProviderError::Decode(format!("{e}: {}", ev.data)))?;
         let kind = v.get("type").and_then(Value::as_str).unwrap_or(ev.event.as_str());
         match kind {
             "message_start" => {
@@ -249,11 +243,7 @@ impl Accumulator {
                     "authentication_error" => 401,
                     _ => 500,
                 };
-                return Err(ProviderError::Http {
-                    status,
-                    message: format!("{etype}: {msg}"),
-                    retry_after: None,
-                });
+                return Err(ProviderError::Http { status, message: format!("{etype}: {msg}"), retry_after: None });
             }
             _ => {}
         }
@@ -296,9 +286,7 @@ impl Accumulator {
         }
 
         let ordered: Vec<(usize, Value)> = std::mem::take(&mut self.blocks).into_iter().collect();
-        let boundary = ordered
-            .iter()
-            .rposition(|(_, b)| b.get("type").and_then(Value::as_str) == Some("fallback"));
+        let boundary = ordered.iter().rposition(|(_, b)| b.get("type").and_then(Value::as_str) == Some("fallback"));
         let kept: Vec<(usize, Value)> = ordered
             .into_iter()
             .enumerate()
@@ -427,11 +415,8 @@ mod tests {
             Message::tool_result(&call("t2"), "two", true),
             Message::user("steer"),
         ];
-        let tools = vec![ToolSpec {
-            name: "read_file".into(),
-            description: "d".into(),
-            parameters: json!({"type": "object"}),
-        }];
+        let tools =
+            vec![ToolSpec { name: "read_file".into(), description: "d".into(), parameters: json!({"type": "object"}) }];
         let req = ModelRequest {
             model: "claude-opus-5-5",
             system: "sys",
@@ -511,13 +496,13 @@ mod tests {
                 json!({"type": "message_stop"}),
             ],
         );
-        assert_eq!(
-            deltas,
-            vec![StreamDelta::Reasoning("hmm".into()), StreamDelta::Text("Let me look.".into())]
-        );
+        assert_eq!(deltas, vec![StreamDelta::Reasoning("hmm".into()), StreamDelta::Text("Let me look.".into())]);
         let resp = acc.finish("claude-opus-5-5").unwrap();
         assert_eq!(resp.stop, StopReason::ToolUse);
-        assert_eq!(resp.usage, Usage { input_tokens: 10, output_tokens: 42, cache_read_tokens: 90, cache_write_tokens: 0 });
+        assert_eq!(
+            resp.usage,
+            Usage { input_tokens: 10, output_tokens: 42, cache_read_tokens: 90, cache_write_tokens: 0 }
+        );
         let Message::Assistant { content, tool_calls, reasoning, provider_raw } = resp.message else { panic!() };
         assert_eq!(content.as_deref(), Some("Let me look."));
         assert_eq!(reasoning.as_deref(), Some("hmm"));
@@ -563,8 +548,14 @@ mod tests {
         );
         let resp = acc.finish("m").unwrap();
         let Message::Assistant { content, tool_calls, provider_raw, .. } = resp.message else { panic!() };
-        let types: Vec<String> = provider_raw.unwrap().content.as_array().unwrap().iter()
-            .map(|b| b["type"].as_str().unwrap().to_string()).collect();
+        let types: Vec<String> = provider_raw
+            .unwrap()
+            .content
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["type"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(types, vec!["text", "fallback", "text"]);
         assert!(tool_calls.is_empty());
         assert_eq!(content.as_deref(), Some("partial rest"));

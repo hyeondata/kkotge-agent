@@ -49,8 +49,7 @@ pub fn parse_dotenv(text: &str) -> HashMap<String, String> {
         let key = key.trim();
         let mut value = value.trim();
         let quoted = value.len() >= 2
-            && ((value.starts_with('"') && value.ends_with('"'))
-                || (value.starts_with('\'') && value.ends_with('\'')));
+            && ((value.starts_with('"') && value.ends_with('"')) || (value.starts_with('\'') && value.ends_with('\'')));
         if quoted {
             value = &value[1..value.len() - 1];
         } else if let Some(idx) = value.find(" #") {
@@ -69,9 +68,7 @@ mod tests {
 
     #[test]
     fn parses_common_forms() {
-        let m = parse_dotenv(
-            "# c\nA=1\nexport B=\"two words\"\nC='x=y'\nD=val # comment\n\nbroken line\nE=\n",
-        );
+        let m = parse_dotenv("# c\nA=1\nexport B=\"two words\"\nC='x=y'\nD=val # comment\n\nbroken line\nE=\n");
         assert_eq!(m["A"], "1");
         assert_eq!(m["B"], "two words");
         assert_eq!(m["C"], "x=y");

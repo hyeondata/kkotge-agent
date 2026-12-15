@@ -56,11 +56,7 @@ impl HttpClient {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.trim().parse::<u64>().ok());
             let text = resp.text().await.unwrap_or_default();
-            return Err(ProviderError::Http {
-                status: status.as_u16(),
-                message: error_message(&text),
-                retry_after,
-            });
+            return Err(ProviderError::Http { status: status.as_u16(), message: error_message(&text), retry_after });
         }
 
         let mut stream = resp.bytes_stream();

@@ -20,8 +20,7 @@ const MAX_OUTPUT_CHARS: usize = 50_000;
 const KEEP_BYTES: usize = 512 * 1024;
 
 /// 자식 프로세스에 넘기지 않을 환경변수 (모델 API 키).
-const SCRUBBED_ENV: &[&str] =
-    &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENROUTER_API_KEY"];
+const SCRUBBED_ENV: &[&str] = &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENROUTER_API_KEY"];
 
 pub struct Terminal;
 
@@ -77,9 +76,7 @@ impl Tool for Terminal {
         if !dir.is_dir() {
             return Err(ToolError(format!("작업 디렉터리가 없습니다: {}", dir.display())));
         }
-        let timeout = Duration::from_secs(
-            a.timeout_secs.unwrap_or(cx.settings.terminal_timeout_secs).clamp(1, 3600),
-        );
+        let timeout = Duration::from_secs(a.timeout_secs.unwrap_or(cx.settings.terminal_timeout_secs).clamp(1, 3600));
         let script = format!(
             "{{\n{}\n}} 2>&1\n__kkotge_ec=$?\nprintf '\\n{CWD_MARKER}%s\\n' \"$PWD\"\nexit $__kkotge_ec",
             a.command
@@ -218,10 +215,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cx = context(dir.path());
         let started = std::time::Instant::now();
-        let err = Terminal
-            .call(json!({"command": "sleep 30 & sleep 30", "timeout_secs": 1}), &cx)
-            .await
-            .unwrap_err();
+        let err = Terminal.call(json!({"command": "sleep 30 & sleep 30", "timeout_secs": 1}), &cx).await.unwrap_err();
         assert!(err.0.contains("시간 초과"));
         assert!(started.elapsed() < Duration::from_secs(10));
     }
@@ -238,10 +232,7 @@ mod tests {
     async fn api_keys_are_not_inherited() {
         let dir = tempfile::tempdir().unwrap();
         let cx = context(dir.path());
-        let out = Terminal
-            .call(json!({"command": "echo \"[${ANTHROPIC_API_KEY:-unset}]\""}), &cx)
-            .await
-            .unwrap();
+        let out = Terminal.call(json!({"command": "echo \"[${ANTHROPIC_API_KEY:-unset}]\""}), &cx).await.unwrap();
         assert!(out.ends_with("[unset]"), "{out}");
     }
 }

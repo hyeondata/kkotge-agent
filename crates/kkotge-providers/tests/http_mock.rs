@@ -18,10 +18,7 @@ use tokio_util::sync::CancellationToken;
 type Seen = Arc<Mutex<Vec<(HeaderMap, Value)>>>;
 
 fn sse(events: &[Value]) -> String {
-    events
-        .iter()
-        .map(|e| format!("event: {}\ndata: {}\n\n", e["type"].as_str().unwrap_or(""), e))
-        .collect()
+    events.iter().map(|e| format!("event: {}\ndata: {}\n\n", e["type"].as_str().unwrap_or(""), e)).collect()
 }
 
 async fn serve(router: Router) -> String {
@@ -32,10 +29,8 @@ async fn serve(router: Router) -> String {
 }
 
 fn config(provider: &str, base_url: &str) -> Config {
-    toml::from_str(&format!(
-        "[model]\nprovider = \"{provider}\"\n[providers.{provider}]\nbase_url = \"{base_url}\"\n"
-    ))
-    .unwrap()
+    toml::from_str(&format!("[model]\nprovider = \"{provider}\"\n[providers.{provider}]\nbase_url = \"{base_url}\"\n"))
+        .unwrap()
 }
 
 fn secrets(pairs: &[(&str, &str)]) -> Secrets {
@@ -210,10 +205,7 @@ async fn cancellation_stops_a_stalled_stream() {
         "/v1/messages",
         post(|| async {
             let stream = futures::stream::pending::<Result<Vec<u8>, std::io::Error>>();
-            Response::builder()
-                .header("content-type", "text/event-stream")
-                .body(Body::from_stream(stream))
-                .unwrap()
+            Response::builder().header("content-type", "text/event-stream").body(Body::from_stream(stream)).unwrap()
         }),
     );
     let base = serve(router).await;

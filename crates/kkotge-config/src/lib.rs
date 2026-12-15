@@ -56,12 +56,7 @@ pub struct ModelConfig {
 
 impl Default for ModelConfig {
     fn default() -> Self {
-        Self {
-            provider: "anthropic".into(),
-            name: "claude-opus-5-5".into(),
-            max_tokens: None,
-            context_window: None,
-        }
+        Self { provider: "anthropic".into(), name: "claude-opus-5-5".into(), max_tokens: None, context_window: None }
     }
 }
 
@@ -203,10 +198,7 @@ impl Config {
 
     /// 컨텍스트 창 크기: 설정값 → 프로바이더 설정 → 모델 이름 추정.
     pub fn context_window(&self, provider: &ProviderConfig) -> u64 {
-        self.model
-            .context_window
-            .or(provider.context_window)
-            .unwrap_or_else(|| guess_context_window(&self.model.name))
+        self.model.context_window.or(provider.context_window).unwrap_or_else(|| guess_context_window(&self.model.name))
     }
 
     /// `kkotge config init` 이 쓰는 주석 달린 기본 설정 파일.

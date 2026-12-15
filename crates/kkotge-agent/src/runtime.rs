@@ -78,8 +78,13 @@ impl Runtime {
         let inputs = prompt::gather(&self.home, &self.cfg, &cwd);
         let system = prompt::build_system_prompt(&inputs);
         if let Some(store) = self.store.clone() {
-            let (id2, provider, model, cwd_s, sys) =
-                (id.clone(), agent.provider.name().to_string(), agent.model.clone(), cwd.display().to_string(), system.clone());
+            let (id2, provider, model, cwd_s, sys) = (
+                id.clone(),
+                agent.provider.name().to_string(),
+                agent.model.clone(),
+                cwd.display().to_string(),
+                system.clone(),
+            );
             tokio::task::spawn_blocking(move || {
                 store.create_session(&NewSession {
                     id: &id2,

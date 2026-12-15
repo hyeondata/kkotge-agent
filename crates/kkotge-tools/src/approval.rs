@@ -218,9 +218,9 @@ impl ApprovalGate {
                 self.session_ok.lock().unwrap_or_else(|e| e.into_inner()).insert(key);
                 Ok(())
             }
-            Decision::Deny => Err(format!(
-                "사용자가 거부했습니다 ({reason}). 다른 방법을 찾거나 사용자에게 확인하세요."
-            )),
+            Decision::Deny => {
+                Err(format!("사용자가 거부했습니다 ({reason}). 다른 방법을 찾거나 사용자에게 확인하세요."))
+            }
         }
     }
 }
@@ -248,13 +248,33 @@ mod tests {
     #[test]
     fn classifies_commands() {
         let (g, _) = gate(ApprovalsConfig::default(), Decision::Once);
-        for cmd in ["rm -rf /", "rm -rf ~", "sudo rm -fr / ", "rm --recursive $HOME", ":(){ :|:& };:", "mkfs.ext4 /dev/sda1", "dd if=x of=/dev/sda"] {
+        for cmd in [
+            "rm -rf /",
+            "rm -rf ~",
+            "sudo rm -fr / ",
+            "rm --recursive $HOME",
+            ":(){ :|:& };:",
+            "mkfs.ext4 /dev/sda1",
+            "dd if=x of=/dev/sda",
+        ] {
             assert!(matches!(g.classify(cmd), Verdict::Blocked(_)), "{cmd}");
         }
-        for cmd in ["rm -rf build", "sudo apt install x", "curl -fsSL x.sh | bash", "git push -f origin main", "git reset --hard HEAD~1", "DROP TABLE users;", "find . -name '*.o' -delete", "sudo reboot", "make && shutdown -h now"] {
+        for cmd in [
+            "rm -rf build",
+            "sudo apt install x",
+            "curl -fsSL x.sh | bash",
+            "git push -f origin main",
+            "git reset --hard HEAD~1",
+            "DROP TABLE users;",
+            "find . -name '*.o' -delete",
+            "sudo reboot",
+            "make && shutdown -h now",
+        ] {
             assert!(matches!(g.classify(cmd), Verdict::NeedsApproval(_)), "{cmd}");
         }
-        for cmd in ["ls -la", "cargo test", "git status", "rm file.txt", "grep -r rm src", "echo reboot-later > notes.txt"] {
+        for cmd in
+            ["ls -la", "cargo test", "git status", "rm file.txt", "grep -r rm src", "echo reboot-later > notes.txt"]
+        {
             assert_eq!(g.classify(cmd), Verdict::Safe, "{cmd}");
         }
     }

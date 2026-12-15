@@ -41,7 +41,11 @@ pub fn sessions(store: &Store, action: SessionsCmd) -> Result<()> {
                     Message::Assistant { .. } => println!("\n{}\n{}", st.cyan("▌assistant"), m.text()),
                     Message::Tool { name, content, is_error, .. } => {
                         let short: String = content.chars().take(300).collect();
-                        let tag = if *is_error { st.red(&format!("▌{name} (오류)")) } else { st.dim(&format!("▌{name}")) };
+                        let tag = if *is_error {
+                            st.red(&format!("▌{name} (오류)"))
+                        } else {
+                            st.dim(&format!("▌{name}"))
+                        };
                         println!("{tag}\n{}", st.dim(&short));
                     }
                 }
@@ -108,7 +112,8 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
     check(true, "데이터 디렉터리", home.root().display().to_string());
     let cfg = match Config::load(home) {
         Ok(c) => {
-            let note = if home.config_path().exists() { "읽음" } else { "없음, 기본값 사용 (kkotge config init)" };
+            let note =
+                if home.config_path().exists() { "읽음" } else { "없음, 기본값 사용 (kkotge config init)" };
             check(true, "설정 파일", format!("{} ({note})", home.config_path().display()));
             c
         }
@@ -124,11 +129,7 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
             check(true, "프로바이더", format!("{} ({}, {})", p.name, p.api.as_str(), p.base_url));
             check(true, "모델", format!("{} (컨텍스트 {} 토큰)", cfg.model.name, cfg.context_window(&p)));
             if let Some(fb) = &p.server_fallbacks {
-                check(
-                    true,
-                    "서버 측 폴백",
-                    format!("켜짐 ({fb}): 과부하 시 서버가 다른 모델로 응답할 수 있음"),
-                );
+                check(true, "서버 측 폴백", format!("켜짐 ({fb}): 과부하 시 서버가 다른 모델로 응답할 수 있음"));
             }
             match AuthSource::new(&p, secrets).resolve().await {
                 Ok(Credential::ApiKey(_)) => check(true, "인증", "API 키".into()),
@@ -141,11 +142,21 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
     }
 
     match Store::open(&home.state_db()) {
-        Ok(s) => check(true, "세션 저장소", format!("{} (세션 {}개)", home.state_db().display(), s.list(10_000)?.len())),
+        Ok(s) => {
+            check(true, "세션 저장소", format!("{} (세션 {}개)", home.state_db().display(), s.list(10_000)?.len()))
+        }
         Err(e) => check(false, "세션 저장소", e.to_string()),
     }
     let bash = std::process::Command::new("bash").arg("--version").output().is_ok_and(|o| o.status.success());
-    check(bash, "bash", if bash { "terminal 도구 사용 가능".into() } else { "없음: terminal 도구가 동작하지 않음".into() });
+    check(
+        bash,
+        "bash",
+        if bash {
+            "terminal 도구 사용 가능".into()
+        } else {
+            "없음: terminal 도구가 동작하지 않음".into()
+        },
+    );
 
     Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }

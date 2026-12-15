@@ -99,9 +99,7 @@ pub struct Options {
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("KKOTGE_LOG").unwrap_or_else(|_| "warn".into()),
-        )
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("KKOTGE_LOG").unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
         .init();
     match run(Cli::parse()).await {
@@ -133,13 +131,8 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
     let provider = cli.provider.unwrap_or_else(|| cfg.model.provider.clone());
     let model = cli.model.unwrap_or_else(|| cfg.model.name.clone());
     let secrets = Secrets::load(&home.env_path()).context(".env 를 읽을 수 없습니다")?;
-    let runtime = Runtime {
-        cfg,
-        home,
-        secrets,
-        store: Some(store),
-        approver: Arc::new(approver::TerminalApprover::new()),
-    };
+    let runtime =
+        Runtime { cfg, home, secrets, store: Some(store), approver: Arc::new(approver::TerminalApprover::new()) };
     let opts = Options { provider, model, show_reasoning: cli.show_reasoning };
 
     if let Some(q) = cli.query {

@@ -175,11 +175,7 @@ impl ToolRegistry {
     /// 도구 호출 하나를 실행한다. 인자 파싱과 스키마 검증을 먼저 한다.
     pub async fn execute(&self, call: &ToolCall, cx: &ToolContext) -> ToolOutcome {
         let Some(tool) = self.get(&call.name) else {
-            return error(format!(
-                "알 수 없는 도구 `{}`. 사용 가능한 도구: {}",
-                call.name,
-                self.names().join(", ")
-            ));
+            return error(format!("알 수 없는 도구 `{}`. 사용 가능한 도구: {}", call.name, self.names().join(", ")));
         };
         let args = match call.parse_arguments() {
             Ok(v) => v,

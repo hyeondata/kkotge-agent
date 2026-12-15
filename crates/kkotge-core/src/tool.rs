@@ -58,10 +58,10 @@ fn validate_value(schema: &Value, value: &Value, path: &str) -> Result<(), Strin
                         validate_value(sub, v, &format!("{path}.{key}"))?;
                     }
                 }
-                if schema.get("additionalProperties") == Some(&Value::Bool(false)) {
-                    if let Some(extra) = obj.keys().find(|k| !props.contains_key(*k)) {
-                        return Err(format!("{path}: 알 수 없는 인자 `{extra}`"));
-                    }
+                if schema.get("additionalProperties") == Some(&Value::Bool(false))
+                    && let Some(extra) = obj.keys().find(|k| !props.contains_key(*k))
+                {
+                    return Err(format!("{path}: 알 수 없는 인자 `{extra}`"));
                 }
             }
         }

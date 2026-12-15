@@ -9,11 +9,28 @@ pub enum AgentEvent {
     ReasoningDelta(String),
     /// 한 번의 모델 호출이 끝남 (다음 출력은 새 단락).
     ModelCallEnd,
-    ToolStart { id: String, name: String, summary: String },
-    ToolEnd { id: String, name: String, ok: bool, preview: String, elapsed_ms: u128 },
+    ToolStart {
+        id: String,
+        name: String,
+        summary: String,
+    },
+    ToolEnd {
+        id: String,
+        name: String,
+        ok: bool,
+        preview: String,
+        elapsed_ms: u128,
+    },
     Usage(Usage),
-    Retry { attempt: u32, wait_secs: u64, reason: String },
-    Compressed { before_tokens: usize, after_tokens: usize },
+    Retry {
+        attempt: u32,
+        wait_secs: u64,
+        reason: String,
+    },
+    Compressed {
+        before_tokens: usize,
+        after_tokens: usize,
+    },
     Notice(String),
 }
 

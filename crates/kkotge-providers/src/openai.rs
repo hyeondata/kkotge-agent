@@ -109,8 +109,7 @@ impl Accumulator {
             self.done = true;
             return Ok(Flow::Done);
         }
-        let v: Value =
-            serde_json::from_str(data).map_err(|e| ProviderError::Decode(format!("{e}: {data}")))?;
+        let v: Value = serde_json::from_str(data).map_err(|e| ProviderError::Decode(format!("{e}: {data}")))?;
         if let Some(err) = v.get("error") {
             let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error").to_string();
             let status = err.get("code").and_then(Value::as_u64).unwrap_or(500) as u16;
@@ -121,10 +120,7 @@ impl Accumulator {
         }
         if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
             let prompt = u.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
-            let cached = u
-                .pointer("/prompt_tokens_details/cached_tokens")
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
+            let cached = u.pointer("/prompt_tokens_details/cached_tokens").and_then(Value::as_u64).unwrap_or(0);
             self.usage = Usage {
                 input_tokens: prompt.saturating_sub(cached),
                 output_tokens: u.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0),
@@ -188,7 +184,11 @@ impl Accumulator {
             Some("length") => StopReason::MaxTokens,
             Some("content_filter") => StopReason::Refusal,
             Some("stop") | None => {
-                if tool_calls.is_empty() { StopReason::EndTurn } else { StopReason::ToolUse }
+                if tool_calls.is_empty() {
+                    StopReason::EndTurn
+                } else {
+                    StopReason::ToolUse
+                }
             }
             Some(other) => StopReason::Other(other.to_string()),
         };

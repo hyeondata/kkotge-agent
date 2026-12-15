@@ -66,13 +66,13 @@ pub fn gather(home: &Home, cfg: &Config, cwd: &Path) -> PromptInputs {
     if cfg.context.load_project_files {
         for name in &cfg.context.project_files {
             if let Some(body) = read(&cwd.join(name)) {
-                let body = kkotge_tools::head_tail(&body, cfg.context.max_file_chars, " 파일이 길어 가운데를 생략했습니다");
+                let body =
+                    kkotge_tools::head_tail(&body, cfg.context.max_file_chars, " 파일이 길어 가운데를 생략했습니다");
                 project_files.push((name.clone(), body));
             }
         }
     }
-    let (memory, user_profile) =
-        if cfg.memory.enabled { kkotge_tools::memory::snapshot(home) } else { (None, None) };
+    let (memory, user_profile) = if cfg.memory.enabled { kkotge_tools::memory::snapshot(home) } else { (None, None) };
     PromptInputs {
         soul: read(&home.soul_path()),
         project_files,

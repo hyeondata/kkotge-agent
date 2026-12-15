@@ -86,7 +86,11 @@ pub async fn interactive(runtime: &Runtime, mut opts: Options, resume: Option<&s
         st.dim(env!("CARGO_PKG_VERSION")),
         st.cyan(&format!("{}:{}", opts.provider, opts.model)),
         &session.id[..8],
-        if resume.is_some() { format!(" (메시지 {}개 이어감)", session.conversation.len()) } else { String::new() }
+        if resume.is_some() {
+            format!(" (메시지 {}개 이어감)", session.conversation.len())
+        } else {
+            String::new()
+        }
     );
     println!("{}", st.dim("/help 로 명령 보기, Ctrl+D 로 종료"));
 
@@ -174,7 +178,11 @@ pub async fn interactive(runtime: &Runtime, mut opts: Options, resume: Option<&s
                     match runtime.resume_session(id).await {
                         Ok(s) => {
                             session = s;
-                            println!("세션 {} 을 이어갑니다 (메시지 {}개)", &session.id[..8], session.conversation.len());
+                            println!(
+                                "세션 {} 을 이어갑니다 (메시지 {}개)",
+                                &session.id[..8],
+                                session.conversation.len()
+                            );
                         }
                         Err(e) => println!("{}", st.red(&e.to_string())),
                     }
@@ -194,7 +202,8 @@ pub async fn interactive(runtime: &Runtime, mut opts: Options, resume: Option<&s
                 "usage" => println!("{}", usage_line(&session.usage)),
                 "yolo" => {
                     let gate = &session.tools.gate;
-                    let next = if gate.mode() == ApprovalMode::Auto { ApprovalMode::Manual } else { ApprovalMode::Auto };
+                    let next =
+                        if gate.mode() == ApprovalMode::Auto { ApprovalMode::Manual } else { ApprovalMode::Auto };
                     gate.set_mode(next);
                     println!("승인 모드: {next:?}");
                 }

@@ -91,12 +91,7 @@ impl Message {
     }
 
     pub fn tool_result(call: &ToolCall, content: impl Into<String>, is_error: bool) -> Self {
-        Message::Tool {
-            tool_call_id: call.id.clone(),
-            name: call.name.clone(),
-            content: content.into(),
-            is_error,
-        }
+        Message::Tool { tool_call_id: call.id.clone(), name: call.name.clone(), content: content.into(), is_error }
     }
 
     pub fn role(&self) -> Role {

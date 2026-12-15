@@ -134,8 +134,7 @@ impl Store {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);")?;
-        let version: Option<i64> =
-            conn.query_row("SELECT version FROM schema_version", [], |r| r.get(0)).optional()?;
+        let version: Option<i64> = conn.query_row("SELECT version FROM schema_version", [], |r| r.get(0)).optional()?;
         if version.is_none() {
             conn.execute("INSERT INTO schema_version(version) VALUES (?1)", [SCHEMA_VERSION])?;
         }
@@ -269,11 +268,8 @@ impl Store {
             return Ok(Vec::new());
         }
         let conn = self.conn();
-        let fts_query = query
-            .split_whitespace()
-            .map(|t| format!("\"{}\"", t.replace('"', "\"\"")))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let fts_query =
+            query.split_whitespace().map(|t| format!("\"{}\"", t.replace('"', "\"\""))).collect::<Vec<_>>().join(" ");
         let exclude = exclude.unwrap_or("");
         let mut stmt = conn.prepare(
             "SELECT m.session_id, s.title, m.role,
@@ -365,9 +361,7 @@ mod tests {
     use kkotge_core::ToolCall;
 
     fn new_session(store: &Store, id: &str) {
-        store
-            .create_session(&NewSession { id, provider: "p", model: "m", cwd: "/tmp", system_prompt: "sys" })
-            .unwrap();
+        store.create_session(&NewSession { id, provider: "p", model: "m", cwd: "/tmp", system_prompt: "sys" }).unwrap();
     }
 
     #[test]

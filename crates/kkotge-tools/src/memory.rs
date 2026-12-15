@@ -108,7 +108,8 @@ impl Tool for MemoryTool {
 
         let find_one = |entries: &[String], old: Option<&str>| -> Result<usize, ToolError> {
             let old = old.filter(|s| !s.trim().is_empty()).ok_or_else(|| ToolError("old_text 가 필요합니다".into()))?;
-            let matches: Vec<usize> = entries.iter().enumerate().filter(|(_, e)| e.contains(old)).map(|(i, _)| i).collect();
+            let matches: Vec<usize> =
+                entries.iter().enumerate().filter(|(_, e)| e.contains(old)).map(|(i, _)| i).collect();
             match matches.len() {
                 0 => Err(ToolError(format!("`{old}` 를 포함한 항목이 없습니다"))),
                 1 => Ok(matches[0]),
@@ -116,7 +117,11 @@ impl Tool for MemoryTool {
             }
         };
         let content = || -> Result<String, ToolError> {
-            let c = a.content.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            let c = a
+                .content
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
                 .ok_or_else(|| ToolError("content 가 필요합니다".into()))?;
             if looks_secret(c) {
                 return Err(ToolError("비밀값으로 보이는 내용은 기억에 저장하지 않습니다".into()));
@@ -175,14 +180,23 @@ mod tests {
         let t = MemoryTool;
         t.call(json!({"action": "add", "target": "user", "content": "한국어로 답한다"}), &cx).await.unwrap();
         t.call(json!({"action": "add", "target": "user", "content": "Rust 를 선호"}), &cx).await.unwrap();
-        t.call(json!({"action": "replace", "target": "user", "old_text": "Rust", "content": "Rust 와 Python 사용"}), &cx)
-            .await
-            .unwrap();
+        t.call(
+            json!({"action": "replace", "target": "user", "old_text": "Rust", "content": "Rust 와 Python 사용"}),
+            &cx,
+        )
+        .await
+        .unwrap();
         assert_eq!(snapshot(&cx.home).1.unwrap(), "한국어로 답한다\n§\nRust 와 Python 사용");
         t.call(json!({"action": "remove", "target": "user", "old_text": "한국어"}), &cx).await.unwrap();
         assert_eq!(snapshot(&cx.home).1.unwrap(), "Rust 와 Python 사용");
         assert!(t.call(json!({"action": "add", "target": "memory", "content": "key sk-ant-xxxx"}), &cx).await.is_err());
         let big = "x".repeat(3000);
-        assert!(t.call(json!({"action": "add", "target": "memory", "content": big}), &cx).await.unwrap_err().0.contains("용량"));
+        assert!(
+            t.call(json!({"action": "add", "target": "memory", "content": big}), &cx)
+                .await
+                .unwrap_err()
+                .0
+                .contains("용량")
+        );
     }
 }

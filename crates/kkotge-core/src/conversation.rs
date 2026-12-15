@@ -80,12 +80,7 @@ impl Conversation {
                 _ => None,
             })
             .collect();
-        self.messages[idx]
-            .tool_calls()
-            .iter()
-            .filter(|c| !answered.contains(c.id.as_str()))
-            .cloned()
-            .collect()
+        self.messages[idx].tool_calls().iter().filter(|c| !answered.contains(c.id.as_str())).cloned().collect()
     }
 
     /// 메시지를 추가한다. 연속된 user 메시지는 하나로 합친다.
@@ -119,9 +114,7 @@ impl Conversation {
             }
             (Role::Assistant | Role::Tool, Role::User | Role::Assistant) => {
                 if !pending.is_empty() {
-                    return Err(ConversationError::PendingToolCalls(
-                        pending.into_iter().map(|c| c.id).collect(),
-                    ));
+                    return Err(ConversationError::PendingToolCalls(pending.into_iter().map(|c| c.id).collect()));
                 }
                 if prev == Role::Assistant && next == Role::Assistant {
                     return Err(ConversationError::BadTransition { prev: "assistant", next: "assistant" });
@@ -172,10 +165,7 @@ mod tests {
     #[test]
     fn first_message_must_be_user() {
         let mut c = Conversation::new("sys");
-        assert_eq!(
-            c.push(Message::assistant_text("hi")),
-            Err(ConversationError::FirstNotUser("assistant"))
-        );
+        assert_eq!(c.push(Message::assistant_text("hi")), Err(ConversationError::FirstNotUser("assistant")));
     }
 
     #[test]
