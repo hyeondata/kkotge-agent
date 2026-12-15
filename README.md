@@ -3,7 +3,7 @@
 **꽃게(kkotge)** 는 Rust 로 만든 터미널 AI 에이전트입니다.
 파일을 읽고 고치고, 셸 명령을 실행하고, 할 일을 관리하고, 지난 대화를 기억하며 코드·데이터 작업을 돕습니다.
 
-[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) 의 구조를 참고해 Rust 로 새로 설계했습니다 (설계 문서: [docs/hermes-port-design.md](docs/hermes-port-design.md)).
+[NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) 의 구조를 참고해 Rust 로 새로 설계했습니다 (문서: [docs/](docs/README.md)).
 
 ## 특징
 
@@ -22,7 +22,7 @@
 cargo install --path crates/kkotge-cli
 ```
 
-Rust 1.85 이상이 필요합니다.
+Rust 1.95 이상이 필요합니다.
 
 ## 시작하기
 

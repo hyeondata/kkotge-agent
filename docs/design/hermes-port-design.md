@@ -6,6 +6,10 @@ NousResearch `hermes-agent`(Python)를 Rust로 재구현하기 위한 설계 문
 - 원본 라이선스: MIT → 포팅·재배포 가능. 파생 부분에는 원본 저작권 고지(LICENSE)를 유지해야 한다.
 - `hermes-rs`는 가칭이다. "Hermes" 이름·로고는 Nous Research의 브랜드이므로 공개 배포 시에는 별도 이름을 권장한다.
 
+> **상태 (2026-12-15):** 이 문서는 착수 전에 쓴 **최초 포팅 계획**이다. 이후 프로젝트 이름은 `kkotge-agent` 로 정해졌고,
+> 24개 크레이트 계획은 우선 7개 크레이트로 줄여 구현했다. 실제 구현 구조는 [architecture.md](architecture.md),
+> 계획과 달라진 결정은 [decisions.md](decisions.md), 진행 기록은 [../updates/](../updates/) 를 본다.
+
 ---
 
 ## 1. 원본 실측과 그 의미

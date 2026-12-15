@@ -1,0 +1,143 @@
+# kkotge-agent 아키텍처 (구현 기준)
+
+> 최종 갱신: 2026-12-15 · 대상 버전: 0.1.0
+>
+> 이 문서는 **지금 코드가 실제로 어떻게 생겼는지** 를 적는다. 최초 계획은 [hermes-port-design.md](hermes-port-design.md),
+> 왜 그렇게 정했는지는 [decisions.md](decisions.md) 에 있다. 구조가 바뀌면 이 문서를 같이 고친다.
+
+## 1. 한눈에 보기
+
+```
+                ┌──────────────────────────────────────────────┐
+  사용자 ──────▶│ kkotge-cli   REPL · -q 단발 · sessions/config/doctor │
+                └───────┬──────────────────────────────▲───────┘
+                        │ run_turn(input)              │ AgentEvent (mpsc)
+                ┌───────▼──────────────────────────────┴───────┐
+                │ kkotge-agent  Runtime · Agent · Session        │
+                │   턴 루프 · 재시도 · 도구 배치 · 압축 · 프롬프트 │
+                └──┬──────────────┬──────────────┬─────────────┘
+                   │              │              │
+        ┌──────────▼───┐  ┌───────▼───────┐  ┌───▼──────────┐
+        │kkotge-providers│ │ kkotge-tools  │  │ kkotge-store │
+        │Anthropic / OAI │ │레지스트리·승인 │  │SQLite+FTS5   │
+        │SSE 스트리밍     │ │파일·터미널 등 │  │세션·검색      │
+        └──────────┬───┘  └───────┬───────┘  └───┬──────────┘
+                   └──────────────┼──────────────┘
+                     ┌────────────▼────────────┐
+                     │ kkotge-config · kkotge-core │
+                     │ 설정·비밀값 · 메시지·대화 불변식 │
+                     └─────────────────────────┘
+```
+
+의존 방향은 위에서 아래로만 흐른다. `core` 는 아무것도 의존하지 않고(serde, tokio 채널 제외), `cli` 만 실행 파일이다.
+
+## 2. 크레이트별 책임
+
+| 크레이트 | 책임 | 주요 타입 |
+|---|---|---|
+| `kkotge-core` | 프로바이더 중립 메시지 모델, 대화 불변식, 도구 스펙·인자 검증, 사용량, 이벤트 | `Message`, `ToolCall`, `Conversation`, `ToolSpec`, `Usage`, `AgentEvent` |
+| `kkotge-config` | 홈 디렉터리, `config.toml`, `.env` 비밀값, 프로바이더 프리셋 | `Home`, `Config`, `Secrets`, `ProviderConfig`, `ProviderPatch` |
+| `kkotge-providers` | 스트리밍 모델 호출, SSE 파싱, 인증, 오류 분류 | `Provider` 트레이트, `AnthropicProvider`, `ChatCompletionsProvider`, `ProviderError` |
+| `kkotge-store` | 세션·메시지 영속화, 전문 검색 | `Store`, `SessionMeta`, `SearchHit` |
+| `kkotge-tools` | 도구 레지스트리, 실행·검증·결과 자르기, 승인 게이트, 내장 도구 | `Tool` 트레이트, `ToolRegistry`, `ToolContext`, `ApprovalGate` |
+| `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개 | `Agent`, `Session`, `Runtime`, `TurnOutcome` |
+| `kkotge-cli` | `kkotge` 실행 파일: REPL, 렌더링, 터미널 승인자, 하위 명령 | — |
+
+## 3. 대화 모델과 불변식 (`kkotge-core`)
+
+`Message` 는 `User` / `Assistant{content, tool_calls, reasoning, provider_raw}` / `Tool{tool_call_id, name, content, is_error}` 세 가지다.
+`Conversation::push` 가 다음을 강제해서, 어떤 프로바이더에 보내도 거부되지 않는 이력만 만들어진다.
+
+1. 첫 메시지는 user.
+2. 연속된 user 는 `\n\n` 으로 합친다.
+3. tool 결과는 아직 응답받지 못한 tool_call 에만 붙는다.
+4. 응답 대기 중인 tool_call 이 있으면 새 user/assistant 를 넣을 수 없다 (tool → user 는 허용: 실행 중 끼어들기).
+
+`provider_raw` 는 Anthropic 응답의 content 블록 원본(thinking 서명 포함)을 보관해, 같은 API 로 다시 보낼 때 그대로 재생한다.
+이력을 압축 등으로 다시 쓰면 `history_rewritten` 플래그가 켜지고, 이 값은 저장소에도 남는다.
+
+## 4. 턴 루프 (`kkotge-agent::agent`)
+
+```
+run_turn(input)
+  ├ 남은 tool_call 이 있으면 "중단됨" 결과로 채움
+  ├ user 메시지 추가 → 저장
+  └ 최대 max_iterations(기본 90)회:
+      ├ 취소? → Interrupted
+      ├ 임계값(컨텍스트의 50%) 넘으면 압축
+      ├ 모델 호출 (재시도: retry-after 또는 2^n초, 최대 max_retries)
+      │    └ 컨텍스트 초과(400/413) → 강제 압축 후 1회 재시도
+      ├ stop=refusal → 부분 출력 버리고 Refused
+      ├ tool_call 없음 → Completed
+      ├ stop=max_tokens 인데 tool_call 있음 → 실행하지 않고 오류 결과
+      └ 도구 실행: 연속된 읽기 전용 도구는 병렬(세마포어 max_parallel_tools), 나머지는 순차
+                  결과는 호출 순서대로 추가 → 저장
+  한도 도달 → BudgetExhausted
+```
+
+- UI 와는 `AgentEvent` 채널로만 통신한다 (`TextDelta`, `ReasoningDelta`, `ToolStart/End`, `Usage`, `Retry`, `Compressed`, `Notice`).
+- 취소는 `CancellationToken` 하나로 모델 스트림, 재시도 대기, 터미널 프로세스 그룹까지 전파된다.
+- 저장은 새 메시지만 append, 압축 뒤에는 전체 replace. 제목은 첫 user 메시지 60자.
+
+## 5. 시스템 프롬프트와 압축
+
+조립 순서: 정체성(기본값 또는 `~/.kkotge/SOUL.md`) → `<project_instructions>`(AGENTS.md, CLAUDE.md, .kkotge.md) → `<memory>` → `<user_profile>` → `<environment>`(cwd, OS, 날짜, git 브랜치).
+
+**세션을 시작할 때 한 번 만들고 고정한다.** 재개할 때도 저장된 프롬프트를 그대로 쓴다. 그래야 프롬프트 캐시 접두가 유지된다.
+
+압축은 "마지막 user 경계 중 최근 N개(기본 8) 이상을 남기는 지점" 에서 자르고, 앞부분을 모델로 요약해 남은 첫 user 메시지 앞에 붙인다.
+요약 호출이 실패하면 규칙 기반 요약으로 대신한다.
+
+## 6. 프로바이더 (`kkotge-providers`)
+
+| | Anthropic Messages | Chat Completions (OpenAI 호환) |
+|---|---|---|
+| 엔드포인트 | `/v1/messages` | `/chat/completions` |
+| 인증 | `x-api-key` 또는 Bearer | Bearer (ollama 는 없음) |
+| 추론 | `thinking: adaptive`, `output_config.effort: high` | `reasoning_content` / `reasoning` 수신 |
+| 캐시 | 시스템 블록 + 최상위 `cache_control` | 서버 자동 |
+| 특이 사항 | 서버 측 폴백(베타), 이력 재작성 시 thinking 블록 drop 바인딩(베타), `fallback` 블록 정리 | `max_tokens` 필드 이름 설정 가능 |
+
+공통: SSE 파서, 스트림 무응답 타임아웃(기본 300초), 재시도 가능 오류 분류(408/409/429/5xx/529, 네트워크, 스트림).
+인증 우선순위: 키 환경변수 → `ANTHROPIC_AUTH_TOKEN`(Anthropic) → `api_key_cmd`(5분 캐시). `.env` 값은 프로세스 환경에 넣지 않는다.
+
+## 7. 도구와 승인 (`kkotge-tools`)
+
+| 도구 | 툴셋 | 읽기 전용 | 비고 |
+|---|---|---|---|
+| `read_file` | files | ✓ | 줄 번호, offset/limit, 바이너리 감지 |
+| `write_file` | files | | 원자적 쓰기 |
+| `patch` | files | | 유일 매치 치환, 실패 시 근접 줄 힌트 |
+| `search_files` | files | ✓ | 정규식 내용 검색 / glob, .gitignore 존중 |
+| `terminal` | terminal | | `bash -c`, cwd 추적, 타임아웃, 프로세스 그룹 kill, API 키 환경변수 제거 |
+| `todo_list` | todo | | 세션 할 일 목록 |
+| `memory` | memory | | MEMORY.md / USER.md, 비밀값 감지 |
+| `session_search` | session_search | ✓ | 다른 세션 FTS 검색 |
+
+실행 경로: 인자 JSON 파싱 → 스키마 검증 → 실행 → 결과가 `max_result_chars` 를 넘으면 앞 40%/뒤 60% 만 남기고 전체는 `spillover/` 파일로.
+
+승인 게이트: 차단 규칙(포크 폭탄, mkfs, 장치 쓰기, `rm -rf /` 등)은 모드와 무관하게 거부. 위험 규칙(rm -r, sudo, curl|sh, git push -f 등)은
+`manual` 이면 묻고, `auto` 면 실행, `deny` 면 거부. "이 세션 동안 허용" 은 세션 단위로 기억한다. **정규식 기반이므로 보안 경계가 아니다.**
+
+## 8. 저장소 (`kkotge-store`)
+
+`~/.kkotge/state.db` — SQLite WAL, busy_timeout 5초, 외래 키.
+테이블 `sessions`, `messages(session_id, seq, role, body JSON, text)`, FTS5 `messages_fts`(unicode61, 트리거로 동기화), `schema_version`(현재 1).
+검색은 FTS 를 먼저 쓰고 결과가 없으면 LIKE 부분 일치로 넘어간다 (한국어 부분 단어 대응). tool 메시지는 검색에서 뺀다.
+
+## 9. 파일 배치 (`~/.kkotge`, `KKOTGE_HOME` 으로 변경)
+
+```
+config.toml      설정 (kkotge config init)
+.env             비밀값
+SOUL.md          정체성 프롬프트 덮어쓰기 (선택)
+memories/        MEMORY.md, USER.md
+state.db         세션 저장소
+spillover/       잘린 도구 결과 원문
+history          REPL 입력 기록
+```
+
+## 10. 품질 관리
+
+- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더).
+- CI(`.github/workflows/ci.yml`): rustfmt, clippy `-D warnings`, 테스트(ubuntu, macOS), MSRV 1.95 check, 릴리스 빌드 아티팩트.
