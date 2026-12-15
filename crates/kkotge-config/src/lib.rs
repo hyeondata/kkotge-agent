@@ -41,6 +41,7 @@ pub struct Config {
     pub compression: CompressionConfig,
     pub context: ContextConfig,
     pub memory: MemoryConfig,
+    pub web: WebConfig,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -82,7 +83,7 @@ impl Default for AgentConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToolsConfig {
-    /// 켤 툴셋: files, terminal, todo, memory, session_search
+    /// 켤 툴셋: files, terminal, todo, memory, session_search, web
     pub enabled: Vec<String>,
     pub terminal_timeout_secs: u64,
     /// 도구 결과 하나의 최대 문자 수. 넘으면 앞 40% / 뒤 60% 를 남기고 자른다.
@@ -92,7 +93,7 @@ pub struct ToolsConfig {
 impl Default for ToolsConfig {
     fn default() -> Self {
         Self {
-            enabled: ["files", "terminal", "todo", "memory", "session_search"].map(String::from).to_vec(),
+            enabled: ["files", "terminal", "todo", "memory", "session_search", "web"].map(String::from).to_vec(),
             terminal_timeout_secs: 180,
             max_result_chars: 100_000,
         }
@@ -167,6 +168,48 @@ pub struct MemoryConfig {
 impl Default for MemoryConfig {
     fn default() -> Self {
         Self { enabled: true, memory_char_limit: 2_200, user_char_limit: 1_375 }
+    }
+}
+
+/// 검색 백엔드.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchBackend {
+    /// 설정된 것 중 첫 번째: Tavily 키 → Brave 키 → SearXNG 주소.
+    #[default]
+    Auto,
+    Tavily,
+    Brave,
+    Searxng,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WebConfig {
+    pub search_backend: SearchBackend,
+    /// SearXNG 인스턴스 주소 (예: `http://localhost:8888`). JSON 출력이 켜져 있어야 한다.
+    pub searxng_url: Option<String>,
+    pub search_results: usize,
+    pub fetch_timeout_secs: u64,
+    /// 내려받을 최대 바이트.
+    pub fetch_max_bytes: usize,
+    /// web_fetch 가 한 번에 돌려줄 최대 문자 수 (나머지는 offset 으로 이어 읽기).
+    pub fetch_max_chars: usize,
+    /// localhost·사설망 주소 접근 허용 (기본 false: SSRF 방지).
+    pub allow_private_hosts: bool,
+}
+
+impl Default for WebConfig {
+    fn default() -> Self {
+        Self {
+            search_backend: SearchBackend::Auto,
+            searxng_url: None,
+            search_results: 5,
+            fetch_timeout_secs: 30,
+            fetch_max_bytes: 5_000_000,
+            fetch_max_chars: 40_000,
+            allow_private_hosts: false,
+        }
     }
 }
 

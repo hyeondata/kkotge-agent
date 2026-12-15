@@ -15,6 +15,8 @@
 - **장기 메모리**: `MEMORY.md` / `USER.md` 에 모델이 스스로 기록
 - **프로젝트 지침 자동 로드**: `AGENTS.md`, `CLAUDE.md`, `.kkotge.md`
 - **위험 명령 승인**: `rm -rf`, `sudo`, `git push -f` 등은 실행 전에 물어봄
+- **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(Tavily · Brave · SearXNG)
+- **순수 Rust**: 단일 실행 파일, Node.js·Python 런타임 불필요
 
 ## 설치
 
@@ -82,7 +84,19 @@ mode = "manual"   # manual | auto | deny
 
 [compression]
 threshold = 0.5
+
+[web]
+search_backend = "auto"   # auto | tavily | brave | searxng
+# searxng_url = "http://localhost:8888"
 ```
+
+웹 검색은 다음 중 하나가 있어야 동작합니다 (`web_fetch` 는 설정 없이 동작):
+
+| 백엔드 | 설정 |
+|---|---|
+| Tavily | `TAVILY_API_KEY` |
+| Brave Search | `BRAVE_SEARCH_API_KEY` |
+| SearXNG (자체 호스팅, 무료) | `[web] searxng_url`, 인스턴스에서 JSON 형식 허용 |
 
 전체 키는 `kkotge config init` 으로 만든 파일의 주석을 보세요.
 
@@ -95,6 +109,7 @@ threshold = 0.5
   ```
 - **승인 규칙은 보안 경계가 아닙니다.** 위험 명령 감지는 정규식 기반이라 우회될 수 있습니다. 신뢰할 수 없는 저장소나 입력을 다룰 때는 컨테이너·VM 안에서 실행하세요.
 - terminal 도구가 실행하는 자식 프로세스에서는 API 키 환경변수를 지웁니다.
+- `web_fetch` 는 기본적으로 localhost·사설망·클라우드 메타데이터 주소(169.254.169.254 등)를 막습니다. 내부 문서를 읽어야 하면 `[web] allow_private_hosts = true`.
 
 ## 구조
 
@@ -123,12 +138,13 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 이 끝났습니다. 다음 후보:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션) 과 P3 일부(웹 도구)가 끝났습니다. 다음 후보:
 
-- 웹 검색/가져오기 도구, MCP 클라이언트
+- MCP 클라이언트
 - 서브에이전트 위임, 스킬
 - 게이트웨이 (Slack/Telegram 등), 예약 작업
 - ML/데이터 작업용 도구 (노트북 실행, 실험 추적 연동)
+- 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
 
 ## 라이선스
 

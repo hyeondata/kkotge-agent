@@ -68,6 +68,7 @@ impl Runtime {
                 memory_char_limit: self.cfg.memory.memory_char_limit,
                 user_char_limit: self.cfg.memory.user_char_limit,
             }),
+            web: Arc::new(kkotge_tools::web::WebEnv::new(self.cfg.web.clone(), self.secrets.clone())),
             cancel: CancellationToken::new(),
         })
     }

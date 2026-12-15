@@ -25,6 +25,7 @@ chrono = { version = "0.4.46", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dirs = "7.0.0"
 futures = "0.3.34"
+html2text = "0.17.4"
 ignore = "0.4.35"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "rustls", "http2", "system-proxy"] }
@@ -37,6 +38,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
 tokio-util = "0.7.20"
 toml = "1.2.3"
+url = "2.5.9"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["v4"] }

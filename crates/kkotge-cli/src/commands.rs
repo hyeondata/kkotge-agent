@@ -123,6 +123,7 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
         }
     };
     let secrets = Secrets::load(&home.env_path()).unwrap_or_else(|_| Secrets::from_map(Default::default()));
+    let secrets_for_web = secrets.clone();
 
     match cfg.provider(&cfg.model.provider) {
         Ok(p) => {
@@ -139,6 +140,20 @@ pub async fn doctor(home: &Home) -> Result<ExitCode> {
             }
         }
         Err(e) => check(false, "프로바이더", e.to_string()),
+    }
+
+    if cfg.tools.enabled.iter().any(|t| t == "web") {
+        match kkotge_tools::web::search_backend_name(&cfg.web, &secrets_for_web) {
+            Ok(name) => check(true, "웹 검색", format!("{name} 사용")),
+            // 검색 백엔드가 없어도 web_fetch 는 동작하므로 실패로 치지 않는다.
+            Err(_) => println!(
+                "{} 웹 검색 {}",
+                st.yellow("!"),
+                st.dim(
+                    "백엔드 없음: TAVILY_API_KEY, BRAVE_SEARCH_API_KEY 또는 [web] searxng_url 설정 (web_fetch 는 동작)"
+                )
+            ),
+        }
     }
 
     match Store::open(&home.state_db()) {

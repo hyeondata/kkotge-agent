@@ -97,6 +97,7 @@ fn setup(dir: &Path, provider: Arc<dyn Provider>, store: Option<Store>) -> (Agen
         todos: Arc::default(),
         store: store.clone(),
         settings: Arc::new(ToolSettings::default()),
+        web: Arc::default(),
         cancel: CancellationToken::new(),
     };
     let enabled: Vec<String> = ["files", "todo"].iter().map(|s| s.to_string()).collect();

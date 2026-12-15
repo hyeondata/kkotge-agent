@@ -20,7 +20,14 @@ const MAX_OUTPUT_CHARS: usize = 50_000;
 const KEEP_BYTES: usize = 512 * 1024;
 
 /// 자식 프로세스에 넘기지 않을 환경변수 (모델 API 키).
-const SCRUBBED_ENV: &[&str] = &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENROUTER_API_KEY"];
+const SCRUBBED_ENV: &[&str] = &[
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "TAVILY_API_KEY",
+    "BRAVE_SEARCH_API_KEY",
+];
 
 pub struct Terminal;
 
