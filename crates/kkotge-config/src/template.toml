@@ -54,12 +54,17 @@ memory_char_limit = 2200
 user_char_limit = 1375
 
 [web]
-# 검색 백엔드: auto | tavily | brave | searxng
+# 검색 백엔드: auto | tavily | brave | searxng | builtin
 #   tavily  → TAVILY_API_KEY
 #   brave   → BRAVE_SEARCH_API_KEY
 #   searxng → searxng_url (키 불필요, JSON 출력 허용 필요)
+#   builtin → 키 없는 내장 메타검색 (아래 builtin_engines 에 동시에 묻고 결과를 합침)
+# auto 는 위 순서대로 설정된 첫 번째를 쓰고, 아무것도 없으면 builtin.
 search_backend = "auto"
 # searxng_url = "http://localhost:8888"
+builtin_engines = ["duckduckgo", "bing", "wikipedia"]   # 비우면 내장 메타검색 끔
+builtin_engine_timeout_secs = 10
+builtin_fallback = true         # 검색 API 가 실패하면 내장 메타검색으로 재시도
 search_results = 5
 fetch_timeout_secs = 30
 fetch_max_bytes = 5000000

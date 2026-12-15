@@ -175,12 +175,14 @@ impl Default for MemoryConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SearchBackend {
-    /// 설정된 것 중 첫 번째: Tavily 키 → Brave 키 → SearXNG 주소.
+    /// 설정된 것 중 첫 번째: Tavily 키 → Brave 키 → SearXNG 주소 → 내장 메타검색.
     #[default]
     Auto,
     Tavily,
     Brave,
     Searxng,
+    /// 키 없는 내장 메타검색 (DuckDuckGo · Bing · Wikipedia 에 동시에 묻고 결과를 합친다).
+    Builtin,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -195,6 +197,12 @@ pub struct WebConfig {
     pub fetch_max_bytes: usize,
     /// web_fetch 가 한 번에 돌려줄 최대 문자 수 (나머지는 offset 으로 이어 읽기).
     pub fetch_max_chars: usize,
+    /// 내장 메타검색이 쓸 엔진: duckduckgo, bing, wikipedia. 비우면 내장 메타검색을 끈다.
+    pub builtin_engines: Vec<String>,
+    /// 내장 메타검색에서 엔진 하나를 기다리는 시간.
+    pub builtin_engine_timeout_secs: u64,
+    /// 검색 API 가 실패하면 내장 메타검색으로 다시 시도.
+    pub builtin_fallback: bool,
     /// localhost·사설망 주소 접근 허용 (기본 false: SSRF 방지). 클라우드 메타데이터 주소는 이 값과 무관하게 항상 막는다.
     pub allow_private_hosts: bool,
 }
@@ -208,6 +216,9 @@ impl Default for WebConfig {
             fetch_timeout_secs: 30,
             fetch_max_bytes: 5_000_000,
             fetch_max_chars: 40_000,
+            builtin_engines: ["duckduckgo", "bing", "wikipedia"].map(String::from).to_vec(),
+            builtin_engine_timeout_secs: 10,
+            builtin_fallback: true,
             allow_private_hosts: false,
         }
     }

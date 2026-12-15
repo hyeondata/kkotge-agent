@@ -64,7 +64,7 @@ pub struct ToolContext {
     pub store: Option<Store>,
     pub settings: Arc<ToolSettings>,
     /// 웹 도구 설정과 HTTP 클라이언트.
-    pub web: Arc<web::WebEnv>,
+    pub web: Arc<kkotge_web::WebEnv>,
     pub cancel: CancellationToken,
 }
 

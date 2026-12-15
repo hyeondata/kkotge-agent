@@ -1,0 +1,24 @@
+[package]
+name = "kkotge-web"
+description = "kkotge-agent 웹: SSRF 안전 가져오기, HTML → 텍스트, 검색 API, 키 없는 내장 메타검색"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-config.workspace = true
+base64.workspace = true
+futures.workspace = true
+html2text.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+scraper.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
