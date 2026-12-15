@@ -1,0 +1,28 @@
+[package]
+name = "kkotge-cli"
+description = "kkotge 터미널 클라이언트"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kkotge"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+clap.workspace = true
+kkotge-agent.workspace = true
+kkotge-config.workspace = true
+kkotge-core.workspace = true
+kkotge-providers.workspace = true
+kkotge-store.workspace = true
+kkotge-tools.workspace = true
+rustyline.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "io-std"] }
+tokio-util.workspace = true
+toml.workspace = true
+tracing-subscriber.workspace = true

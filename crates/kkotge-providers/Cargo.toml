@@ -1,0 +1,23 @@
+[package]
+name = "kkotge-providers"
+description = "kkotge-agent 모델 프로바이더: Anthropic Messages, OpenAI 호환 Chat Completions (스트리밍)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-config.workspace = true
+kkotge-core.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+toml.workspace = true

@@ -7,15 +7,15 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-repository = "https://github.com/your-name/rust-agent"
+repository = "https://github.com/your-name/kkotge-agent"
 
 [workspace.dependencies]
-ragent-core = { path = "crates/ragent-core" }
-ragent-config = { path = "crates/ragent-config" }
-ragent-providers = { path = "crates/ragent-providers" }
-ragent-tools = { path = "crates/ragent-tools" }
-ragent-store = { path = "crates/ragent-store" }
-ragent-agent = { path = "crates/ragent-agent" }
+kkotge-core = { path = "crates/kkotge-core" }
+kkotge-config = { path = "crates/kkotge-config" }
+kkotge-providers = { path = "crates/kkotge-providers" }
+kkotge-tools = { path = "crates/kkotge-tools" }
+kkotge-store = { path = "crates/kkotge-store" }
+kkotge-agent = { path = "crates/kkotge-agent" }
 
 anyhow = "1.0.105"
 async-trait = "0.1.92"

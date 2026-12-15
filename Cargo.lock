@@ -1010,6 +1010,116 @@ dependencies = [
 ]
 
 [[package]]
+name = "kkotge-agent"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "kkotge-config",
+ "kkotge-core",
+ "kkotge-providers",
+ "kkotge-store",
+ "kkotge-tools",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "kkotge-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "kkotge-agent",
+ "kkotge-config",
+ "kkotge-core",
+ "kkotge-providers",
+ "kkotge-store",
+ "kkotge-tools",
+ "rustyline",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "kkotge-config"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "kkotge-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kkotge-providers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures",
+ "kkotge-config",
+ "kkotge-core",
+ "reqwest",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "kkotge-store"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kkotge-core",
+ "rusqlite",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "kkotge-tools"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "ignore",
+ "kkotge-config",
+ "kkotge-core",
+ "kkotge-store",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1315,116 +1425,6 @@ checksum = "939e849e30184f1d64b4a650b907c04fe25af8ca0f7aaf6b37952d8f7c21aa70"
 dependencies = [
  "endian-type",
  "nibble_vec",
-]
-
-[[package]]
-name = "ragent-agent"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "futures",
- "ragent-config",
- "ragent-core",
- "ragent-providers",
- "ragent-store",
- "ragent-tools",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-util",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "ragent-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "clap",
- "ragent-agent",
- "ragent-config",
- "ragent-core",
- "ragent-providers",
- "ragent-store",
- "ragent-tools",
- "rustyline",
- "serde_json",
- "tokio",
- "tokio-util",
- "toml",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "ragent-config"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "ragent-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "ragent-providers"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "futures",
- "ragent-config",
- "ragent-core",
- "reqwest",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-util",
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "ragent-store"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "ragent-core",
- "rusqlite",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "ragent-tools"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "ignore",
- "ragent-config",
- "ragent-core",
- "ragent-store",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "tracing",
 ]
 
 [[package]]
