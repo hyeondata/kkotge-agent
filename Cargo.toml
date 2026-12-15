@@ -17,6 +17,7 @@ kkotge-tools = { path = "crates/kkotge-tools" }
 kkotge-web = { path = "crates/kkotge-web" }
 kkotge-docs = { path = "crates/kkotge-docs" }
 kkotge-mcp = { path = "crates/kkotge-mcp" }
+kkotge-server = { path = "crates/kkotge-server" }
 kkotge-store = { path = "crates/kkotge-store" }
 kkotge-agent = { path = "crates/kkotge-agent" }
 

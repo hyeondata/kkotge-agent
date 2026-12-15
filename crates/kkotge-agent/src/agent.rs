@@ -138,7 +138,7 @@ impl Agent {
                 emit(events, AgentEvent::Notice("모델이 이 요청을 거절했습니다. 부분 출력은 버렸습니다".into()));
                 return Ok(TurnOutcome::Refused);
             }
-            if resp.model != self.model {
+            if is_fallback(&self.model, &resp.model) {
                 emit(
                     events,
                     AgentEvent::Notice(format!("이번 응답은 {} 모델이 처리했습니다 (서버 측 폴백)", resp.model)),
@@ -363,6 +363,12 @@ impl Agent {
     }
 }
 
+/// 응답 모델이 요청 모델과 다른지. 같은 모델의 날짜 붙은 스냅샷 이름(`gpt-5` → `gpt-5-2025-08-07`)은
+/// 폴백이 아니다.
+fn is_fallback(requested: &str, served: &str) -> bool {
+    !served.is_empty() && !served.starts_with(requested)
+}
+
 fn title_from(content: &str) -> String {
     let line = content.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
     kkotge_tools::truncate_chars(line, 60)
@@ -371,5 +377,18 @@ fn title_from(content: &str) -> String {
 fn fill_pending(conv: &mut Conversation, reason: &str) {
     for call in conv.pending_tool_calls() {
         let _ = conv.push(Message::tool_result(&call, reason, true));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_fallback;
+
+    #[test]
+    fn snapshot_names_are_not_fallbacks() {
+        assert!(!is_fallback("gpt-5", "gpt-5-2025-08-07"));
+        assert!(!is_fallback("claude-opus-5-5", "claude-opus-5-5"));
+        assert!(!is_fallback("m", ""));
+        assert!(is_fallback("claude-opus-5-5", "claude-sonnet-5-5"));
     }
 }

@@ -1,0 +1,29 @@
+[package]
+name = "kkotge-server"
+description = "kkotge-agent 웹 UI: axum 서버 + 내장 브라우저 화면 (Node.js 없음)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-agent.workspace = true
+kkotge-config.workspace = true
+kkotge-core.workspace = true
+kkotge-store.workspace = true
+kkotge-tools.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+kkotge-providers.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

@@ -21,6 +21,7 @@ kkotge-docs.workspace = true
 kkotge-mcp.workspace = true
 kkotge-providers.workspace = true
 kkotge-store.workspace = true
+kkotge-server.workspace = true
 kkotge-tools.workspace = true
 rustyline.workspace = true
 serde_json.workspace = true

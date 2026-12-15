@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, skills, docs.
+//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, skills, docs, serve.
 
 use std::process::ExitCode;
 
@@ -407,5 +407,48 @@ pub fn skills(home: &Home, action: SkillsCmd) -> Result<()> {
             println!("{}", std::fs::read_to_string(s.skill_md())?);
         }
     }
+    Ok(())
+}
+
+pub async fn serve(
+    runtime: kkotge_agent::Runtime,
+    opts: crate::Options,
+    addr: std::net::SocketAddr,
+    approval_timeout_secs: u64,
+) -> Result<()> {
+    use std::sync::Arc;
+    let st = Style::detect();
+    let agent = Arc::new(runtime.agent(&opts.provider, &opts.model)?);
+    let cwd = std::env::current_dir()?;
+    let sopts = kkotge_server::ServerOptions {
+        addr,
+        provider: opts.provider.clone(),
+        model: opts.model.clone(),
+        cwd: cwd.clone(),
+        token: None,
+        approval_timeout: std::time::Duration::from_secs(approval_timeout_secs),
+    };
+    let state = kkotge_server::AppState::new(Arc::new(runtime), agent, &sopts);
+    if !addr.ip().is_loopback() {
+        eprintln!(
+            "{}",
+            st.yellow("⚠ 루프백이 아닌 주소입니다. 토큰을 가진 사람은 이 컴퓨터에서 명령을 실행할 수 있습니다. HTTPS 가 아니므로 토큰이 평문으로 오갑니다.")
+        );
+    }
+    kkotge_server::serve(state, addr, |url| {
+        println!("🦀 kkotge 웹 UI: {}", st.bold(&url));
+        println!(
+            "{}",
+            st.dim(&format!(
+                "모델 {}:{} · 작업 디렉터리 {} · Ctrl+C 로 종료",
+                opts.provider,
+                opts.model,
+                cwd.display()
+            ))
+        );
+        println!("{}", st.dim("이 주소의 토큰은 셸 명령 실행 권한과 같습니다. 다른 사람과 공유하지 마세요."));
+    })
+    .await
+    .with_context(|| format!("{addr} 에서 서버를 열 수 없습니다"))?;
     Ok(())
 }

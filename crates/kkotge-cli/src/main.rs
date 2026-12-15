@@ -71,6 +71,18 @@ enum Command {
         #[command(subcommand)]
         action: McpCmd,
     },
+    /// 웹 UI 서버를 연다 (브라우저에서 대화). 기본 127.0.0.1:8787.
+    Serve {
+        /// 포트 (0 이면 빈 포트).
+        #[arg(long, default_value_t = 8787)]
+        port: u16,
+        /// 주소. 루프백이 아닌 주소로 열면 같은 네트워크의 누구나 토큰만 있으면 접속할 수 있습니다.
+        #[arg(long, default_value = "127.0.0.1")]
+        host: std::net::IpAddr,
+        /// 승인 요청을 기다리는 시간(초). 지나면 거부합니다.
+        #[arg(long, default_value_t = 600)]
+        approval_timeout: u64,
+    },
     /// 스킬 목록과 내용 보기.
     Skills {
         #[command(subcommand)]
@@ -231,6 +243,12 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
     let runtime =
         Runtime { cfg, home, secrets, store: Some(store), approver: Arc::new(approver::TerminalApprover::new()), mcp };
     let opts = Options { provider, model, show_reasoning: cli.show_reasoning };
+
+    if let Some(Command::Serve { port, host, approval_timeout }) = cli.command {
+        return commands::serve(runtime, opts, std::net::SocketAddr::new(host, port), approval_timeout)
+            .await
+            .map(|_| Default::default());
+    }
 
     if let Some(q) = cli.query {
         return repl::one_shot(&runtime, &opts, cli.resume.as_deref(), q).await;

@@ -17,6 +17,7 @@
 - **위험 명령 승인**: `rm -rf`, `sudo`, `git push -f` 등은 실행 전에 물어봄
 - **웹 도구**: `web_fetch`(URL → 읽기 좋은 텍스트, 내부망 주소 차단), `web_search`(키 없이 쓰는 내장 메타검색 + Tavily · Brave · SearXNG)
 - **문서 크롤 검색**: 라이브러리 문서·사내 위키를 크롤링해 로컬 tantivy 색인으로 검색 (`doc_search`, `kkotge docs`), 한국어 부분 일치 지원
+- **웹 UI**: `kkotge serve` 로 브라우저에서 대화 (실시간 스트리밍, 도구 진행, 승인 버튼). Node.js·빌드 단계 없이 실행 파일 하나에 포함
 - **서브에이전트 위임**: `delegate_task` 로 하위 에이전트에게 일을 맡기고 보고만 받음, 여러 작업 동시 실행
 - **스킬**: `SKILL.md` 작업 지침 묶음을 필요할 때 읽어 따름, 모델이 스스로 만들고 고침, REPL 에서 `/<스킬>` 로 실행
 - **MCP 클라이언트**: stdio·Streamable HTTP MCP 서버의 도구를 그대로 가져와 사용 (`[mcp.servers.*]`, `kkotge mcp list`)
@@ -85,8 +86,11 @@ kkotge -p codex -m gpt-6-sol
 | `kkotge doctor` | 설치·인증 점검 |
 | `kkotge login codex` / `kkotge logout codex` | ChatGPT 구독 로그인 (실험적) |
 | `kkotge docs add\|list\|update\|remove\|search` | 문서 크롤 검색 (아래 참고) |
+| `kkotge serve` | 웹 UI (아래 참고) |
+| `kkotge skills list\|show` | 스킬 |
+| `kkotge mcp list` | MCP 서버 연결 확인 |
 
-REPL 안에서: `/help` `/new` `/model [프로바이더:]모델` `/tools` `/history` `/resume` `/compress` `/usage` `/yolo` `/quit`.
+REPL 안에서: `/help` `/new` `/model [프로바이더:]모델` `/tools` `/history` `/resume` `/compress` `/usage` `/yolo` `/skills` `/<스킬>` `/quit`.
 줄 끝에 `\` 를 붙이면 여러 줄 입력, 실행 중 `Ctrl+C` 는 현재 턴만 중단합니다.
 
 ## 설정
@@ -140,6 +144,23 @@ kkotge docs search "lifetimes" -s rustbook
 - 시작 URL 의 디렉터리 아래(`--prefix` 로 변경)만 따라가고, robots.txt 와 `Crawl-delay` 를 지킵니다.
 - 색인은 `~/.kkotge/docs/` 에 있고, 대화 중에는 모델이 `doc_search` 로 검색하고 `doc_index` 로 출처를 추가·갱신합니다.
 - 다시 크롤링하면 그 출처의 문서를 통째로 바꿉니다. 한 페이지도 못 가져오면 기존 색인을 그대로 둡니다.
+
+### 웹 UI
+
+```bash
+kkotge serve
+```
+
+`🦀 kkotge 웹 UI: http://127.0.0.1:8787/?token=…` 이 출력됩니다. 그 주소를 브라우저로 여세요.
+
+- 터미널과 같은 세션 저장소를 씁니다. 브라우저에서 시작한 대화를 `kkotge -r last` 로 터미널에서 이어갈 수 있고, 그 반대도 됩니다.
+- 응답과 도구 실행이 실시간으로 보이고, 위험한 명령은 화면의 **한 번 허용 / 이 세션 동안 허용 / 거부** 버튼으로 승인합니다(10분 안에 답이 없으면 거부). `중단` 은 진행 중인 턴과 대기 중인 승인을 함께 멈춥니다.
+- 입력창에 `/` 를 치면 스킬 목록이 뜹니다. 휴대폰 화면도 지원합니다.
+- 옵션: `--port 8787`, `--host 127.0.0.1`, `--approval-timeout 600`, 그리고 `-p`·`-m` 으로 모델 지정.
+- **보안:** 웹 UI 는 이 컴퓨터에서 셸 명령을 실행할 수 있는 창구입니다.
+  - 기본값은 이 컴퓨터에서만 접속할 수 있는 127.0.0.1 입니다.
+  - 토큰이 든 주소는 비밀번호처럼 다루세요.
+  - `--host 0.0.0.0` 등으로 외부에 열면 HTTPS 가 아니라 토큰이 평문으로 오갑니다. 원격에서 쓰려면 SSH 터널(`ssh -L 8787:127.0.0.1:8787 서버`)을 권합니다.
 
 ### 서브에이전트 위임
 
@@ -226,6 +247,7 @@ crates/
 ├── kkotge-web        웹 가져오기(SSRF 방지), HTML→텍스트, 검색 백엔드·내장 메타검색
 ├── kkotge-docs       문서 크롤러(robots.txt) + tantivy 색인
 ├── kkotge-mcp        MCP 클라이언트 (rmcp): 서버 연결, MCP 도구 → kkotge 도구
+├── kkotge-server     웹 UI: axum 서버(JSON API + SSE) + 내장 HTML/JS/CSS
 ├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서/스킬
 ├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립, 서브에이전트 위임
 └── kkotge-cli        `kkotge` 실행 파일 (REPL)
@@ -245,12 +267,10 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션), P2 일부(스킬), P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트, 서브에이전트 위임)가 끝났습니다. 다음 순서:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션), P2 일부(스킬), P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트, 서브에이전트 위임), 웹 UI 가 끝났습니다. 다음 후보:
 
-1. 웹 UI 도 Rust 로 (axum 서버 + 브라우저 화면, Node.js 없이)
-2. 게이트웨이 (Slack/Telegram 등), 예약 작업
-
-ML/데이터 작업용 도구(노트북 실행, 실험 추적 연동)는 본체에 넣지 않고 **별도 플러그인(MCP 서버)** 으로 만듭니다 ([ADR 0017](docs/design/decisions.md)). 분석 절차 자체는 스킬로 남길 수 있습니다.
+- 게이트웨이 (Slack/Telegram 등), 예약 작업
+- ML/데이터 플러그인 (별도 MCP 서버: 노트북 실행, 실험 추적 연동) — 본체에 넣지 않음 ([ADR 0017](docs/design/decisions.md)). 분석 절차 자체는 스킬로 남길 수 있습니다.
 
 ## 라이선스
 

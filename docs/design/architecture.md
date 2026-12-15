@@ -1,6 +1,6 @@
 # kkotge-agent 아키텍처 (구현 기준)
 
-> 최종 갱신: 2026-12-15 (서브에이전트 위임, 스킬 추가) · 대상 버전: 0.1.0
+> 최종 갱신: 2026-12-15 (웹 UI 추가) · 대상 버전: 0.1.0
 >
 > 이 문서는 **지금 코드가 실제로 어떻게 생겼는지** 를 적는다. 최초 계획은 [hermes-port-design.md](hermes-port-design.md),
 > 왜 그렇게 정했는지는 [decisions.md](decisions.md) 에 있다. 구조가 바뀌면 이 문서를 같이 고친다.
@@ -9,7 +9,7 @@
 
 ```
                 ┌──────────────────────────────────────────────┐
-  사용자 ──────▶│ kkotge-cli   REPL · -q 단발 · sessions/config/doctor │
+  사용자 ──────▶│ kkotge-cli   REPL · -q 단발 · serve(웹 UI) · 하위 명령 │
                 └───────┬──────────────────────────────▲───────┘
                         │ run_turn(input)              │ AgentEvent (mpsc)
                 ┌───────▼──────────────────────────────┴───────┐
@@ -44,6 +44,7 @@
 | `kkotge-mcp` | MCP 서버 연결(stdio·Streamable HTTP), MCP 도구를 `Tool` 로 감싸기, 결과 변환 | `McpHub`, `McpTool`, `ServerReport` |
 | `kkotge-tools` | 도구 레지스트리, 실행·검증·결과 자르기, 승인 게이트, 내장 도구 | `Tool` 트레이트, `ToolRegistry`, `ToolContext`, `ApprovalGate` |
 | `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개, 서브에이전트 위임 | `Agent`, `Session`, `Runtime`, `TurnOutcome`, `DelegateTool` |
+| `kkotge-server` | 웹 UI: axum 라우터, 토큰 인증·Host·CSRF 검사, 세션별 턴 실행·SSE 방송·브라우저 승인, 내장 화면 | `AppState`, `LiveSession`, `WebApprover`, `router`, `serve` |
 | `kkotge-cli` | `kkotge` 실행 파일: REPL, 렌더링, 터미널 승인자, 하위 명령 | — |
 
 ## 3. 대화 모델과 불변식 (`kkotge-core`)
@@ -199,7 +200,23 @@ run_turn(input)
 테이블 `sessions`, `messages(session_id, seq, role, body JSON, text)`, FTS5 `messages_fts`(unicode61, 트리거로 동기화), `schema_version`(현재 1).
 검색은 FTS 를 먼저 쓰고 결과가 없으면 LIKE 부분 일치로 넘어간다 (한국어 부분 단어 대응). tool 메시지는 검색에서 뺀다.
 
-## 9. 파일 배치 (`~/.kkotge`, `KKOTGE_HOME` 으로 변경)
+## 9. 웹 UI (`kkotge-server`, `kkotge serve`)
+
+```
+브라우저 ──GET /api/sessions/{id}/events (SSE)──▶ LiveSession.tx (broadcast)
+   │                                                   ▲      ▲
+   ├─POST /messages ─▶ start_turn ─ tokio::spawn ─ run_turn ─ AgentEvent ─┘      │
+   └─POST /approvals/{aid} ─▶ WebApprover.resolve ◀── ApprovalGate(세션별) ───────┘
+```
+
+- 화면: `assets/index.html`·`app.js`·`style.css` 를 `include_str!` 로 실행 파일에 넣는다. 빌드 단계·프레임워크 없음. 모델·도구 출력은 `textContent` 로만 그린다(`innerHTML` 미사용, 마크다운도 DOM 으로 직접 생성). CSP `script-src 'self'`, `frame-ancestors 'none'`.
+- 세션: REPL 과 같은 `Runtime`·`Agent`·SQLite 저장소. 열린 세션은 `LiveSession`(대화 `tokio::Mutex<Session>`, broadcast 채널, 실행 중 취소 토큰)으로 메모리에 두고, 처음 접근할 때 `resume_session` 으로 불러온다. 세션 ID 는 32자리 16진수만 받는다.
+- 턴: `POST /messages` 는 202 를 바로 돌려주고 백그라운드에서 `run_turn`. 실행 중이면 409. 실행 중 이력 조회는 저장소(단계마다 기록됨)에서 읽는다. `/<스킬> 요청` 은 서버에서 스킬 본문 메시지로 바꾼다.
+- 이벤트(JSON, SSE `data:`): `hello{running}`, `turn_start`, `text`, `reasoning`, `model_call_end`, `tool_start`, `tool_end`, `subagent`, `usage`, `notice`, `approval`, `approval_resolved`, `turn_end{outcome, usage}`, `lagged`(버퍼 2048 을 넘겨 놓침 → 화면이 이력을 다시 읽음). 구독을 먼저 하고 `hello` 를 보내므로 그 뒤 이벤트는 빠지지 않는다. 브라우저는 새 세션에서 `hello` 를 받은 뒤 첫 메시지를 보낸다.
+- 승인: 세션마다 `WebApprover` 로 `ApprovalGate` 를 새로 만들어 끼운다(전역 승인자는 쓰지 않음). 턴 동안 승인 이벤트는 턴 이벤트와 같은 전달 작업으로 보내고 `select! { biased }` 로 턴 이벤트를 먼저 내보내 "도구 시작 → 승인 요청" 순서를 지킨다. 시간 초과(기본 600초)·턴 중단은 거부. 새로 접속한 화면에는 대기 중 승인을 다시 보낸다.
+- 보안: 토큰(무작위 244비트) → `?token=` 으로 열면 HttpOnly·SameSite=Strict 쿠키로 옮기고 주소에서 지운다. API 는 쿠키 또는 Bearer, 상수 시간 비교. 루프백으로 열면 Host 헤더를 `127.0.0.1`·`localhost`·`[::1]` 로 제한(DNS 리바인딩). GET 이 아닌 요청은 `X-Kkotge: 1` 헤더 + Origin 이 있으면 같은 출처여야 한다(CSRF).
+
+## 10. 파일 배치 (`~/.kkotge`, `KKOTGE_HOME` 으로 변경)
 
 ```
 config.toml      설정 (kkotge config init)
@@ -217,7 +234,7 @@ history          REPL 입력 기록
 
 비밀값(환경변수 또는 `.env`): `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`. 모두 terminal·MCP stdio 자식 프로세스 환경에서 지운다.
 
-## 10. 품질 관리
+## 11. 품질 관리
 
-- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-agent/tests/delegate.rs`(하위 대화 분리·병렬 실행·도구 제한) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
+- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-agent/tests/delegate.rs`(하위 대화 분리·병렬 실행·도구 제한) + `kkotge-server/tests/api.rs`(인증·Host·CSRF, SSE 턴, 브라우저 승인, 중단, 스킬 실행) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
 - CI(`.github/workflows/ci.yml`): rustfmt, clippy `-D warnings`, 테스트(ubuntu, macOS), MSRV 1.95 check, 릴리스 빌드 아티팩트.

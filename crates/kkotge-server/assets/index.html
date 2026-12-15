@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kkotge</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand">🦀🌸 <b>kkotge</b></div>
+  <button id="new-session" class="primary">+ 새 대화</button>
+  <nav id="sessions" aria-label="세션 목록"></nav>
+  <div id="meta" class="dim"></div>
+</aside>
+<main>
+  <header id="topbar">
+    <button id="toggle-sidebar" class="ghost" aria-label="세션 목록 열기">☰</button>
+    <div id="title">새 대화</div>
+    <div id="status" class="dim"></div>
+    <div id="usage" class="dim"></div>
+  </header>
+  <section id="log" aria-live="polite">
+    <div id="empty" class="empty">
+      <p>무엇을 도와드릴까요?</p>
+      <p class="dim">파일을 읽고 고치고, 명령을 실행하고, 웹과 문서를 찾습니다. <code>/스킬이름</code> 으로 스킬을 실행합니다.</p>
+    </div>
+  </section>
+  <form id="composer">
+    <div id="skill-hints" hidden></div>
+    <textarea id="input" rows="1" placeholder="메시지 입력 · Shift+Enter 줄바꿈" autocomplete="off"></textarea>
+    <button id="send" type="submit" class="primary">보내기</button>
+    <button id="stop" type="button" class="danger" hidden>중단</button>
+  </form>
+</main>
+<script src="/assets/app.js"></script>
+</body>
+</html>
