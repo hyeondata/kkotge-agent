@@ -1,4 +1,4 @@
-//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, skills, docs, serve.
+//! 대화 외 하위 명령: sessions, config, doctor, login/logout, mcp, skills, docs, serve, gateway.
 
 use std::process::ExitCode;
 
@@ -451,4 +451,44 @@ pub async fn serve(
     .await
     .with_context(|| format!("{addr} 에서 서버를 열 수 없습니다"))?;
     Ok(())
+}
+
+pub async fn gateway(runtime: kkotge_agent::Runtime, opts: crate::Options) -> Result<()> {
+    use std::sync::Arc;
+    let st = Style::detect();
+    let agent = Arc::new(runtime.agent(&opts.provider, &opts.model)?);
+    let cwd = match &runtime.cfg.gateway.cwd {
+        Some(p) => p.clone(),
+        None => std::env::current_dir()?,
+    };
+    let config_path = runtime.home.config_path();
+    let mut gw = kkotge_gateway::Gateway::new(Arc::new(runtime), agent, &opts.provider, &opts.model, cwd.clone());
+    gw.add_configured_platforms()?;
+    let names = gw.platform_names();
+    if names.is_empty() {
+        anyhow::bail!(
+            "켜진 플랫폼이 없습니다. {} 의 [gateway.telegram] 또는 [gateway.slack] 에 enabled = true 를 넣으세요",
+            config_path.display()
+        );
+    }
+    for p in gw.platforms_without_users() {
+        eprintln!(
+            "{}",
+            st.yellow(&format!(
+                "⚠ {p}: allowed_users 가 비어 있어 모든 사용자를 거부합니다. 봇에 말을 걸면 답장에 ID 가 나오니 설정에 추가하세요"
+            ))
+        );
+    }
+    println!("🦀 kkotge 게이트웨이: {}", st.bold(&names.join(", ")));
+    println!(
+        "{}",
+        st.dim(&format!("모델 {}:{} · 작업 디렉터리 {} · Ctrl+C 로 종료", opts.provider, opts.model, cwd.display()))
+    );
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let c = cancel.clone();
+    tokio::spawn(async move {
+        let _ = tokio::signal::ctrl_c().await;
+        c.cancel();
+    });
+    Arc::new(gw).run(cancel).await
 }

@@ -79,6 +79,10 @@ impl Home {
     pub fn docs_dir(&self) -> PathBuf {
         self.root.join("docs")
     }
+    /// 게이트웨이 상태 (채팅 → 세션 매핑).
+    pub fn gateway_dir(&self) -> PathBuf {
+        self.root.join("gateway")
+    }
     /// 사용자 스킬: `skills/<이름>/SKILL.md`.
     pub fn skills_dir(&self) -> PathBuf {
         self.root.join("skills")

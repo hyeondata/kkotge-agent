@@ -162,6 +162,46 @@ kkotge serve
   - 토큰이 든 주소는 비밀번호처럼 다루세요.
   - `--host 0.0.0.0` 등으로 외부에 열면 HTTPS 가 아니라 토큰이 평문으로 오갑니다. 원격에서 쓰려면 SSH 터널(`ssh -L 8787:127.0.0.1:8787 서버`)을 권합니다.
 
+### 메시징 게이트웨이 (텔레그램·슬랙)
+
+휴대폰 채팅 앱에서 에이전트와 대화합니다. 터미널·웹 UI 와 같은 세션 저장소를 씁니다.
+
+```bash
+kkotge gateway
+```
+
+`~/.kkotge/config.toml`:
+
+```toml
+[gateway]
+# cwd = "/home/me/work"        # 도구가 일할 디렉터리 (없으면 실행한 위치)
+
+[gateway.telegram]
+enabled = true
+allowed_users = [123456789]     # 텔레그램 사용자 ID
+
+[gateway.slack]
+enabled = true
+allowed_users = ["U01ABCDEF"]   # 슬랙 멤버 ID
+```
+
+`~/.kkotge/.env` 에 토큰을 넣습니다:
+
+- 텔레그램: `TELEGRAM_BOT_TOKEN` (@BotFather 에서 발급)
+- 슬랙: `SLACK_BOT_TOKEN`(xoxb-), `SLACK_APP_TOKEN`(xapp-, Socket Mode 를 켜고 `connections:write`)
+  - 봇 스코프: `app_mentions:read`, `chat:write`, `im:history`
+  - 이벤트 구독: `app_mention`, `message.im`
+
+동작:
+
+- **허용 목록에 있는 사용자만** 씁니다. 비어 있으면 모두 거부하고, 거부 답장에 그 사람의 ID 를 알려 줍니다. 그 ID 를 `allowed_users` 에 넣으세요.
+- 텔레그램은 개인 대화와 그룹(멘션·답장·명령일 때만)에서 답하고, 슬랙은 DM 과 채널 멘션(그 스레드로 답함)에서 답합니다.
+- 채팅마다 세션이 하나씩 생기고, 재시작해도 이어집니다.
+- 위험한 명령은 채팅으로 묻습니다. `yes`(한 번) · `always`(이 대화 동안) · `no`(거부)로 답하고, 10분 동안 답이 없으면 거부합니다.
+- 명령: `/new` 새 대화, `/stop` 중단, `/status` 상태, `/<스킬> 요청`. 슬랙은 `/` 를 가로채므로 `!new` 처럼 `!` 를 씁니다.
+- 도구 실행 상황은 메시지 하나를 고쳐 가며 보여 줍니다. 끄려면 `[gateway] show_tool_progress = false` 를 넣으세요.
+- 공개 주소나 포트가 필요 없습니다. 텔레그램은 롱 폴링, 슬랙은 Socket Mode 를 씁니다.
+
 ### 서브에이전트 위임
 
 모델이 `delegate_task` 로 하위 에이전트에게 일을 맡깁니다. 하위 에이전트는 빈 대화에서 목표와 맥락만 받아 자기 도구로 일하고, **최종 보고만** 돌려줍니다. 그래서 넓은 조사나 긴 작업을 해도 본 대화의 컨텍스트가 덜 찹니다. 작업을 여러 개 주면 동시에 돌리고, 진행 상황은 `↳ [1] terminal cargo test` 처럼 보입니다.
@@ -248,6 +288,7 @@ crates/
 ├── kkotge-docs       문서 크롤러(robots.txt) + tantivy 색인
 ├── kkotge-mcp        MCP 클라이언트 (rmcp): 서버 연결, MCP 도구 → kkotge 도구
 ├── kkotge-server     웹 UI: axum 서버(JSON API + SSE) + 내장 HTML/JS/CSS
+├── kkotge-gateway    메시징 게이트웨이: 텔레그램(롱 폴링), 슬랙(Socket Mode)
 ├── kkotge-tools      도구 레지스트리, 승인 게이트, 파일/터미널/todo/메모리/세션 검색/웹/문서/스킬
 ├── kkotge-agent      턴 루프, 재시도, 병렬 도구, 압축, 프롬프트 조립, 서브에이전트 위임
 └── kkotge-cli        `kkotge` 실행 파일 (REPL)
@@ -267,9 +308,10 @@ cargo clippy --workspace --all-targets
 
 ## 로드맵
 
-설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션), P2 일부(스킬), P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트, 서브에이전트 위임), 웹 UI 가 끝났습니다. 다음 후보:
+설계 문서의 단계(P0–P6) 기준으로 현재 P0–P1 (핵심 루프, 기본 도구, 세션), P2 일부(스킬), P3 일부(웹 도구, 내장 메타검색, 문서 크롤 검색, MCP 클라이언트, 서브에이전트 위임), 웹 UI, 게이트웨이(텔레그램·슬랙)가 끝났습니다. 다음 후보:
 
-- 게이트웨이 (Slack/Telegram 등), 예약 작업
+- 백그라운드 실행(`kkotge daemon`, systemd·launchd 서비스), 웹 설정 화면, 릴리스 바이너리
+- 다른 채팅 플랫폼(Discord 등), 예약 작업
 - ML/데이터 플러그인 (별도 MCP 서버: 노트북 실행, 실험 추적 연동) — 본체에 넣지 않음 ([ADR 0017](docs/design/decisions.md)). 분석 절차 자체는 스킬로 남길 수 있습니다.
 
 ## 라이선스

@@ -27,6 +27,9 @@ pub const SCRUBBED_ENV: &[&str] = &[
     "OPENROUTER_API_KEY",
     "TAVILY_API_KEY",
     "BRAVE_SEARCH_API_KEY",
+    "TELEGRAM_BOT_TOKEN",
+    "SLACK_BOT_TOKEN",
+    "SLACK_APP_TOKEN",
 ];
 
 pub struct Terminal;

@@ -1,6 +1,6 @@
 # kkotge-agent 아키텍처 (구현 기준)
 
-> 최종 갱신: 2026-12-15 (웹 UI 추가) · 대상 버전: 0.1.0
+> 최종 갱신: 2026-12-15 (게이트웨이 추가) · 대상 버전: 0.1.0
 >
 > 이 문서는 **지금 코드가 실제로 어떻게 생겼는지** 를 적는다. 최초 계획은 [hermes-port-design.md](hermes-port-design.md),
 > 왜 그렇게 정했는지는 [decisions.md](decisions.md) 에 있다. 구조가 바뀌면 이 문서를 같이 고친다.
@@ -9,7 +9,7 @@
 
 ```
                 ┌──────────────────────────────────────────────┐
-  사용자 ──────▶│ kkotge-cli   REPL · -q 단발 · serve(웹 UI) · 하위 명령 │
+  사용자 ──────▶│ kkotge-cli   REPL · -q · serve · gateway · 하위 명령 │
                 └───────┬──────────────────────────────▲───────┘
                         │ run_turn(input)              │ AgentEvent (mpsc)
                 ┌───────▼──────────────────────────────┴───────┐
@@ -45,6 +45,7 @@
 | `kkotge-tools` | 도구 레지스트리, 실행·검증·결과 자르기, 승인 게이트, 내장 도구 | `Tool` 트레이트, `ToolRegistry`, `ToolContext`, `ApprovalGate` |
 | `kkotge-agent` | 턴 루프, 시스템 프롬프트 조립, 압축, 세션 생성·재개, 서브에이전트 위임 | `Agent`, `Session`, `Runtime`, `TurnOutcome`, `DelegateTool` |
 | `kkotge-server` | 웹 UI: axum 라우터, 토큰 인증·Host·CSRF 검사, 세션별 턴 실행·SSE 방송·브라우저 승인, 내장 화면 | `AppState`, `LiveSession`, `WebApprover`, `router`, `serve` |
+| `kkotge-gateway` | 메시징 게이트웨이: 텔레그램 롱 폴링·슬랙 Socket Mode, 허용 목록, 채팅별 세션·승인·진행 표시 | `Gateway`, `Platform`, `Telegram`, `Slack`, `ChatApprover` |
 | `kkotge-cli` | `kkotge` 실행 파일: REPL, 렌더링, 터미널 승인자, 하위 명령 | — |
 
 ## 3. 대화 모델과 불변식 (`kkotge-core`)
@@ -216,7 +217,25 @@ run_turn(input)
 - 승인: 세션마다 `WebApprover` 로 `ApprovalGate` 를 새로 만들어 끼운다(전역 승인자는 쓰지 않음). 턴 동안 승인 이벤트는 턴 이벤트와 같은 전달 작업으로 보내고 `select! { biased }` 로 턴 이벤트를 먼저 내보내 "도구 시작 → 승인 요청" 순서를 지킨다. 시간 초과(기본 600초)·턴 중단은 거부. 새로 접속한 화면에는 대기 중 승인을 다시 보낸다.
 - 보안: 토큰(무작위 244비트) → `?token=` 으로 열면 HttpOnly·SameSite=Strict 쿠키로 옮기고 주소에서 지운다. API 는 쿠키 또는 Bearer, 상수 시간 비교. 루프백으로 열면 Host 헤더를 `127.0.0.1`·`localhost`·`[::1]` 로 제한(DNS 리바인딩). GET 이 아닌 요청은 `X-Kkotge: 1` 헤더 + Origin 이 있으면 같은 출처여야 한다(CSRF).
 
-## 10. 파일 배치 (`~/.kkotge`, `KKOTGE_HOME` 으로 변경)
+## 10. 메시징 게이트웨이 (`kkotge-gateway`, `kkotge gateway`)
+
+```
+Telegram getUpdates(롱 폴링) ─┐                         ┌─ Chat(채팅 하나) ─ Session · ChatApprover · 실행 토큰
+Slack Socket Mode(wss)    ─┼─ Incoming(mpsc) ─▶ Gateway.handle ─┤
+                          │                         └─ start_turn ─ run_turn ─ AgentEvent ─ progress_loop(상태 메시지 수정)
+                          └◀──────── send / edit / typing (Platform 트레이트) ◀───────┘
+```
+
+- `Platform` 트레이트: `name`, `max_message_chars`, `send`(메시지 ID 반환), `edit`, `typing`, `run(tx, cancel)`. 플랫폼은 메시지를 `Incoming{platform, chat{id, thread}, user, text}` 로 바꿔 넘기기만 하고, 허용 목록·명령·턴은 `Gateway` 가 처리한다.
+- 채팅 키 `플랫폼:채팅ID[:스레드]` → 세션 ID 매핑을 `~/.kkotge/gateway/sessions.json` 에 원자적으로 쓴다. 매핑된 세션이 없거나 못 읽으면 새로 만든다.
+- 처리 순서: 허용 목록(문자열 비교, 비면 모두 거부 + 거부 답장에 ID) → 기다리는 승인이 있으면 답(yes/always/no 와 한국어 낱말)으로 해석 → `/`·`!` 명령 → 턴. 채팅마다 턴은 하나만(실행 중이면 안내).
+- 승인: 채팅마다 `ChatApprover` 로 `ApprovalGate` 를 새로 끼운다. 한 번에 하나씩 묻고(`tokio::Mutex`), 답은 oneshot 으로. 시간 초과(`approval_timeout_secs`, 기본 600)·`/stop`·종료는 거부.
+- 진행 표시: 도구 시작·실패·하위 에이전트·알림을 최근 8줄로 모아 상태 메시지 하나를 최대 1.5초마다 고친다. 끝나면 "✓ 도구 N회 실행". 입력 중 표시는 4초마다. 최종 답은 그 턴의 마지막 비어 있지 않은 assistant 글을 플랫폼 길이 제한(텔레그램 4000, 슬랙 3900 글자)에 맞춰 문단·줄·단어 경계에서 나눈다.
+- 텔레그램: `getMe` 로 봇 이름 확인, 그룹은 멘션·봇에 대한 답장·`/` 명령만 받고 멘션을 지운다. 주제(`message_thread_id`)는 별도 채팅. 409(다른 곳에서 폴링 중)는 30초 뒤 재시도. 오류 메시지에서 URL(토큰 포함)을 지운다.
+- 슬랙: `apps.connections.open`(앱 토큰) → wss 연결, 봉투마다 `envelope_id` ack, `disconnect`·끊김이면 다시 연결. `app_mention`(스레드로 답)과 `message`(`channel_type = im`)만, 봇 메시지·subtype 있는 메시지는 무시.
+- 토큰(`TELEGRAM_BOT_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`)은 `.env`/환경 변수에서 읽고 terminal 자식 환경에서 지운다.
+
+## 11. 파일 배치 (`~/.kkotge`, `KKOTGE_HOME` 으로 변경)
 
 ```
 config.toml      설정 (kkotge config init)
@@ -229,12 +248,13 @@ auth/            구독 로그인 토큰 (codex.json, 0600)
 docs/            문서 크롤 검색: sources.json, index/ (tantivy)
 logs/            MCP stdio 서버 stderr (mcp-<서버>.log)
 skills/          사용자 스킬 (<이름>/SKILL.md + 참고 파일)
+gateway/         게이트웨이 채팅→세션 매핑 (sessions.json)
 history          REPL 입력 기록
 ```
 
-비밀값(환경변수 또는 `.env`): `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`. 모두 terminal·MCP stdio 자식 프로세스 환경에서 지운다.
+비밀값(환경변수 또는 `.env`): `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY`, `TELEGRAM_BOT_TOKEN`, `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`. 모두 terminal·MCP stdio 자식 프로세스 환경에서 지운다.
 
-## 11. 품질 관리
+## 12. 품질 관리
 
-- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-agent/tests/delegate.rs`(하위 대화 분리·병렬 실행·도구 제한) + `kkotge-server/tests/api.rs`(인증·Host·CSRF, SSE 턴, 브라우저 승인, 중단, 스킬 실행) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버).
+- 테스트: 단위 테스트 + `kkotge-providers/tests/http_mock.rs`(axum 모의 서버로 와이어 검증) + `kkotge-agent/tests/turn_loop.rs`(스크립트된 가짜 프로바이더) + `kkotge-agent/tests/delegate.rs`(하위 대화 분리·병렬 실행·도구 제한) + `kkotge-server/tests/api.rs`(인증·Host·CSRF, SSE 턴, 브라우저 승인, 중단, 스킬 실행) + `kkotge-mcp/tests/servers.rs`(Python stdio MCP 서버, axum HTTP MCP 서버) + `kkotge-gateway/tests/platforms.rs`(모의 텔레그램 Bot API, 모의 슬랙 Web API·Socket Mode 웹소켓).
 - CI(`.github/workflows/ci.yml`): rustfmt, clippy `-D warnings`, 테스트(ubuntu, macOS), MSRV 1.95 check, 릴리스 빌드 아티팩트.

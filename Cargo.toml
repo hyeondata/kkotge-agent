@@ -17,6 +17,7 @@ kkotge-tools = { path = "crates/kkotge-tools" }
 kkotge-web = { path = "crates/kkotge-web" }
 kkotge-docs = { path = "crates/kkotge-docs" }
 kkotge-mcp = { path = "crates/kkotge-mcp" }
+kkotge-gateway = { path = "crates/kkotge-gateway" }
 kkotge-server = { path = "crates/kkotge-server" }
 kkotge-store = { path = "crates/kkotge-store" }
 kkotge-agent = { path = "crates/kkotge-agent" }
@@ -46,6 +47,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
 tokio-util = "0.7.20"
 toml = "1.2.3"
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 url = "2.5.9"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

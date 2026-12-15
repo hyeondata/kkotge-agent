@@ -1,0 +1,30 @@
+[package]
+name = "kkotge-gateway"
+description = "kkotge-agent 메시징 게이트웨이: 텔레그램(롱 폴링)·슬랙(Socket Mode)에서 에이전트와 대화"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+kkotge-agent.workspace = true
+kkotge-config.workspace = true
+kkotge-core.workspace = true
+kkotge-tools.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum = { workspace = true, features = ["ws"] }
+kkotge-providers.workspace = true
+kkotge-store.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

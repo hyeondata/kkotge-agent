@@ -85,6 +85,21 @@ load_project = true             # 작업 디렉터리의 .kkotge/skills/ 도 읽
 extra_dirs = []                 # 추가 스킬 디렉터리 (읽기 전용)
 max_description_chars = 200
 
+[gateway]
+# kkotge gateway: 텔레그램·슬랙에서 대화합니다. 허용 목록에 없는 사용자는 거부합니다(거부 응답에 그 사람의 ID 가 나옵니다).
+approval_timeout_secs = 600
+show_tool_progress = true       # 도구 실행 상황을 한 메시지로 갱신하며 보여 주기
+# cwd = "/home/me/project"      # 새 대화의 작업 디렉터리 (없으면 시작한 디렉터리)
+
+[gateway.telegram]              # 토큰: .env 의 TELEGRAM_BOT_TOKEN (BotFather 에서 발급)
+enabled = false
+allowed_users = []              # 텔레그램 사용자 ID (숫자)
+require_mention_in_groups = true
+
+[gateway.slack]                 # Socket Mode. 토큰: SLACK_BOT_TOKEN (xoxb-), SLACK_APP_TOKEN (xapp-)
+enabled = false
+allowed_users = []              # 슬랙 사용자 ID (U…)
+
 [mcp]
 startup_timeout_secs = 30
 call_timeout_secs = 120

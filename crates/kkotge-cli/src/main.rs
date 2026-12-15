@@ -83,6 +83,8 @@ enum Command {
         #[arg(long, default_value_t = 600)]
         approval_timeout: u64,
     },
+    /// 메시징 게이트웨이: 텔레그램·슬랙에서 에이전트와 대화. 설정은 config.toml 의 [gateway].
+    Gateway,
     /// 스킬 목록과 내용 보기.
     Skills {
         #[command(subcommand)]
@@ -248,6 +250,10 @@ async fn run(cli: Cli) -> Result<std::process::ExitCode> {
         return commands::serve(runtime, opts, std::net::SocketAddr::new(host, port), approval_timeout)
             .await
             .map(|_| Default::default());
+    }
+
+    if let Some(Command::Gateway) = cli.command {
+        return commands::gateway(runtime, opts).await.map(|_| Default::default());
     }
 
     if let Some(q) = cli.query {

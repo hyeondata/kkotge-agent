@@ -45,6 +45,7 @@ pub struct Config {
     pub mcp: McpConfig,
     pub delegation: DelegationConfig,
     pub skills: SkillsConfig,
+    pub gateway: GatewayConfig,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -113,6 +114,106 @@ impl Default for ToolsConfig {
             terminal_timeout_secs: 180,
             max_result_chars: 100_000,
         }
+    }
+}
+
+/// 메시징 게이트웨이 (`kkotge gateway`): 채팅 앱에서 에이전트와 대화.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GatewayConfig {
+    /// 승인 요청에 답을 기다리는 시간. 지나면 거부.
+    pub approval_timeout_secs: u64,
+    /// 도구 실행 상황을 한 메시지로 보여 주고 고쳐 가며 갱신할지.
+    pub show_tool_progress: bool,
+    /// 새 대화의 작업 디렉터리. 없으면 게이트웨이를 시작한 디렉터리.
+    pub cwd: Option<std::path::PathBuf>,
+    pub telegram: TelegramConfig,
+    pub slack: SlackConfig,
+}
+
+impl Default for GatewayConfig {
+    fn default() -> Self {
+        Self {
+            approval_timeout_secs: 600,
+            show_tool_progress: true,
+            cwd: None,
+            telegram: TelegramConfig::default(),
+            slack: SlackConfig::default(),
+        }
+    }
+}
+
+/// 사용자 ID 목록. 숫자(텔레그램)와 문자열(슬랙) 모두 받는다.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct UserIds(pub Vec<String>);
+
+impl<'de> Deserialize<'de> for UserIds {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Id {
+            Num(i64),
+            Str(String),
+        }
+        let ids = Vec::<Id>::deserialize(d)?;
+        Ok(UserIds(
+            ids.into_iter()
+                .map(|i| match i {
+                    Id::Num(n) => n.to_string(),
+                    Id::Str(s) => s.trim().to_string(),
+                })
+                .collect(),
+        ))
+    }
+}
+
+impl UserIds {
+    pub fn contains(&self, id: &str) -> bool {
+        self.0.iter().any(|x| x == id)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// 텔레그램 봇. 토큰은 비밀값 `TELEGRAM_BOT_TOKEN`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TelegramConfig {
+    pub enabled: bool,
+    /// 대화를 허용할 텔레그램 사용자 ID (숫자). 비어 있으면 아무도 쓸 수 없다.
+    pub allowed_users: UserIds,
+    /// 그룹에서는 봇을 멘션(@봇이름)하거나 봇 메시지에 답장할 때만 응답.
+    pub require_mention_in_groups: bool,
+    /// Bot API 주소 (자체 호스팅 Bot API 서버용).
+    pub api_base: String,
+}
+
+impl Default for TelegramConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            allowed_users: UserIds::default(),
+            require_mention_in_groups: true,
+            api_base: "https://api.telegram.org".into(),
+        }
+    }
+}
+
+/// 슬랙 앱 (Socket Mode). 토큰은 비밀값 `SLACK_BOT_TOKEN`(xoxb-), `SLACK_APP_TOKEN`(xapp-).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SlackConfig {
+    pub enabled: bool,
+    /// 대화를 허용할 슬랙 사용자 ID (U…). 비어 있으면 아무도 쓸 수 없다.
+    pub allowed_users: UserIds,
+    pub api_base: String,
+}
+
+impl Default for SlackConfig {
+    fn default() -> Self {
+        Self { enabled: false, allowed_users: UserIds::default(), api_base: "https://slack.com/api".into() }
     }
 }
 
@@ -409,6 +510,23 @@ pub fn guess_context_window(model: &str) -> u64 {
         400_000
     } else {
         128_000
+    }
+}
+
+#[cfg(test)]
+mod gateway_tests {
+    use super::*;
+
+    #[test]
+    fn user_ids_accept_numbers_and_strings() {
+        let cfg: Config = toml::from_str(
+            "[gateway.telegram]\nenabled = true\nallowed_users = [123456789, \"42\"]\n[gateway.slack]\nallowed_users = [\"U01ABC\"]",
+        )
+        .unwrap();
+        assert!(cfg.gateway.telegram.allowed_users.contains("123456789"));
+        assert!(cfg.gateway.telegram.allowed_users.contains("42"));
+        assert!(cfg.gateway.slack.allowed_users.contains("U01ABC"));
+        assert!(!cfg.gateway.slack.enabled);
     }
 }
 
